@@ -51,7 +51,8 @@ public class PetChatService {
         }
         try {
             String body = objectMapper.writeValueAsString(Map.of(
-                    "model", model, "messages", messages, "stream", false, "max_tokens", 400));
+                    "model", model, "messages", messages, "stream", false, "max_tokens", 400,
+                    "thinking", Map.of("type", "disabled")));
             HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl.replaceAll("/+$", "") + "/chat/completions"))
                     .timeout(Duration.ofSeconds(45))
                     .header("Authorization", "Bearer " + apiKey)
