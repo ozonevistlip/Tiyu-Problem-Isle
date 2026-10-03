@@ -26,12 +26,20 @@ async function validateWithTreeSitter(code: string) {
   const parser = await getParser()
   const tree = parser.parse(code)
   if (!tree) throw new Error('Tree-sitter 没有生成语法树。')
-  const errors: ParseError[] = tree.rootNode.descendantsOfType(['ERROR', 'MISSING']).map((node) => ({
-    line: node.startPosition.row + 1,
-    column: node.startPosition.column + 1,
-    message: '这里的 C++ 语法看起来不完整，请检查括号、分号或关键字。'
-  }))
-  if (tree.rootNode.hasError() && errors.length === 0) errors.push({ line: 1, column: 1, message: '代码里有一处 C++ 语法无法解析。' })
+  const errors: ParseError[] = []
+  function collectErrors(node: Parser.SyntaxNode) {
+    if (node.type === 'ERROR' || node.isMissing()) {
+      errors.push({
+        line: node.startPosition.row + 1,
+        column: node.startPosition.column + 1,
+        message: '这里的 C++ 语法看起来不完整，请检查括号、分号或关键字。'
+      })
+      return
+    }
+    if (node.hasError()) for (const child of node.children) collectErrors(child)
+  }
+  collectErrors(tree.rootNode)
+  errors.sort((a, b) => a.line - b.line || a.column - b.column)
   const summary = tree.rootNode.toString().slice(0, 1200)
   tree.delete()
   return { errors, summary }

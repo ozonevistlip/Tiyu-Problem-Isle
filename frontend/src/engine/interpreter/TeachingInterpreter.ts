@@ -55,6 +55,7 @@ export class TeachingInterpreter {
   private callFunction(name: string, arguments_: RuntimeValue[], line: number, argumentLabels: string[] = []): RuntimeValue {
     if (name === 'swap') return this.callSwap(arguments_, line, argumentLabels)
     if (name === 'strlen') return this.callStrlen(arguments_, line, argumentLabels)
+    if (['pow', 'ceil', 'floor', 'abs', 'fabs', 'sqrt'].includes(name)) return this.callMath(name, arguments_, line, argumentLabels)
     const functionNode = this.functions.get(name)
     if (!functionNode) this.fail(line, `没有找到函数 ${name}()。请先确认函数名有没有写错。`)
     if (arguments_.length !== functionNode.parameters.length) this.fail(line, `函数 ${name}() 需要 ${functionNode.parameters.length} 个参数，但现在给了 ${arguments_.length} 个。`)
@@ -98,6 +99,26 @@ export class TeachingInterpreter {
     this.emit('function_enter', line, `计算 ${expression}。`, { name: 'strlen', expression })
     this.emit('function_return', line, `${expression} = ${length}。`, { name: 'strlen', value: String(length), expression })
     return { kind: 'int', value: length }
+  }
+
+  private callMath(name: string, arguments_: RuntimeValue[], line: number, argumentLabels: string[]): RuntimeValue {
+    const expected = name === 'pow' ? 2 : 1
+    if (arguments_.length !== expected) this.fail(line, `${name}() 需要 ${expected} 个参数，但现在给了 ${arguments_.length} 个。`)
+    const numbers = arguments_.map((value) => this.asNumber(value, line))
+    if (name === 'sqrt' && numbers[0] < 0) this.fail(line, 'sqrt() 不能计算负数的平方根。')
+    const value = name === 'pow' ? Math.pow(numbers[0], numbers[1])
+      : name === 'ceil' ? Math.ceil(numbers[0])
+      : name === 'floor' ? Math.floor(numbers[0])
+      : name === 'sqrt' ? Math.sqrt(numbers[0])
+      : Math.abs(numbers[0])
+    if (!Number.isFinite(value)) this.fail(line, `${name}() 的计算结果不是有效数字。`)
+    const result: RuntimeValue = name === 'abs' && arguments_[0].kind !== 'double'
+      ? { kind: 'int', value }
+      : { kind: 'double', value }
+    const expression = `${name}(${argumentLabels.join(', ')})`
+    this.emit('function_enter', line, `计算 ${expression}。`, { name, expression })
+    this.emit('function_return', line, `${expression} = ${this.describeValue(result)}。`, { name, value: this.describeValue(result), expression })
+    return result
   }
 
   private callSort(arguments_: ExpressionNode[], line: number): RuntimeValue {
