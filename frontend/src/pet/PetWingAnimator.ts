@@ -55,6 +55,12 @@ export class PetWingAnimator {
 
   update(deltaMs: number) {
     this.elapsed += Math.min(50, deltaMs)
+    // The atlas already contains the complete run cycle. Whole-sprite wing
+    // transforms make its feet wobble and slide during drag and flight.
+    if (['dragging', 'released', 'gliding', 'flyingToEdge', 'landing'].includes(this.state)) {
+      this.resetTransforms()
+      return
+    }
     const speed = this.motion?.velocity.speed ?? 0
     const speedRatio = Math.min(1, speed / petMotionConfig.maxDragSpeed)
     let phaseSpeed: number = petMotionConfig.wingIdleSpeed

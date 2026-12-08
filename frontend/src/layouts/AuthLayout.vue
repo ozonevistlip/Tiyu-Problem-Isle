@@ -1,26 +1,17 @@
 <template>
   <main class="auth-layout">
+    <div class="sky" aria-hidden="true">
+      <div class="stars stars-a" />
+      <div class="stars stars-b" />
+      <div class="nebula" />
+      <div class="orbit" />
+    </div>
     <div class="auth-theme">
       <ThemeSwitcher />
     </div>
-    <section class="intro">
-      <div class="star-field" />
-      <div class="intro-content">
-        <div class="brand-mark">C++</div>
-        <p class="eyebrow">CppKid Learning Planet</p>
-        <h1>进入你的 C++ 学习星球</h1>
-        <p class="intro-copy">把课堂练习、闯关比赛和成长记录放在同一个清晰友好的空间里。</p>
-        <div class="feature-row" aria-label="平台亮点">
-          <span>即时反馈</span>
-          <span>班级比赛</span>
-          <span>成长进度</span>
-        </div>
-        <img src="/assets/cppkid-console.svg" alt="CppKid console" />
-      </div>
-    </section>
-    <section class="auth-panel">
+    <div class="auth-stage">
       <router-view />
-    </section>
+    </div>
   </main>
 </template>
 
@@ -31,189 +22,137 @@ import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 <style scoped lang="scss">
 .auth-layout {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(380px, 460px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 100vh;
+  padding: 92px 20px 44px;
   overflow: hidden;
-  background: var(--bg-gradient);
+  background:
+    radial-gradient(120% 82% at 50% -12%, color-mix(in srgb, var(--color-primary), #0a1428 62%), transparent 64%),
+    radial-gradient(72% 56% at 88% 4%, color-mix(in srgb, var(--color-accent), #0a1428 58%), transparent 58%),
+    linear-gradient(165deg, #060e1c 0%, #0a1526 46%, #090f1e 100%);
+}
+
+.sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.stars {
+  position: absolute;
+  inset: -240px;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0 1px, transparent 1.6px);
+  background-size: 200px 200px;
+  opacity: 0.34;
+  will-change: transform;
+}
+
+.stars-a {
+  animation: drift-a 70s linear infinite;
+}
+
+.stars-b {
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.4px);
+  background-size: 130px 130px;
+  opacity: 0.24;
+  animation: drift-b 96s linear infinite;
+}
+
+.nebula {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(58% 46% at 20% 26%, color-mix(in srgb, var(--color-primary), transparent 84%), transparent 60%),
+    radial-gradient(52% 46% at 82% 74%, color-mix(in srgb, var(--color-accent), transparent 86%), transparent 60%);
+  animation: breathe 16s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.orbit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 680px;
+  height: 680px;
+  border: 1px solid color-mix(in srgb, var(--color-primary), transparent 85%);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) rotateX(66deg) rotateZ(-16deg);
+  opacity: 0.4;
+  box-shadow: 0 0 90px color-mix(in srgb, var(--color-primary), transparent 92%);
+  animation: orbit-float 16s ease-in-out infinite;
 }
 
 .auth-theme {
   position: absolute;
-  top: 24px;
-  right: 28px;
+  top: 22px;
+  right: 26px;
   z-index: 5;
 }
 
-.intro {
-  position: relative;
-  display: grid;
-  align-content: center;
-  min-height: 100vh;
-  padding: 64px;
-  overflow: hidden;
-  color: var(--text-inverse);
-  background:
-    radial-gradient(circle at 22% 16%, color-mix(in srgb, var(--color-primary), transparent 36%), transparent 26%),
-    radial-gradient(circle at 78% 18%, color-mix(in srgb, var(--color-accent), transparent 42%), transparent 22%),
-    linear-gradient(135deg, #07152a 0%, color-mix(in srgb, var(--color-primary-strong), #111827 54%) 56%, #121327 100%);
-}
-
-.star-field,
-.star-field::before,
-.star-field::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background-image:
-    radial-gradient(circle, rgba(255, 255, 255, 0.86) 0 1px, transparent 1.5px),
-    radial-gradient(circle, rgba(255, 255, 255, 0.45) 0 1px, transparent 1.5px);
-  background-position: 0 0, 36px 52px;
-  background-size: 92px 92px, 132px 132px;
-  opacity: 0.38;
-  animation: star-drift 24s linear infinite;
-}
-
-.star-field::before {
-  filter: blur(1px);
-  opacity: 0.28;
-  transform: scale(1.08);
-  animation-duration: 36s;
-}
-
-.star-field::after {
-  background-image: radial-gradient(circle at 30% 35%, rgba(255, 255, 255, 0.2), transparent 22%),
-    radial-gradient(circle at 70% 55%, color-mix(in srgb, var(--color-accent), transparent 70%), transparent 22%);
-  opacity: 0.7;
-  animation: nebula-breathe 8s ease-in-out infinite alternate;
-}
-
-.intro-content {
-  position: relative;
-  z-index: 1;
-  max-width: 620px;
-}
-
-.brand-mark {
-  display: grid;
-  width: 72px;
-  height: 72px;
-  place-items: center;
-  color: var(--text-inverse);
-  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  border-radius: 22px;
-  box-shadow: 0 18px 44px color-mix(in srgb, var(--color-primary), transparent 58%);
-  font-weight: 800;
-}
-
-.eyebrow {
-  margin: 24px 0 8px;
-  color: color-mix(in srgb, var(--color-accent), white 18%);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-h1 {
-  max-width: 560px;
-  margin: 0;
-  font-size: clamp(38px, 5vw, 68px);
-  line-height: 1.06;
-}
-
-.intro-copy {
-  max-width: 520px;
-  margin: 18px 0 0;
-  color: rgba(238, 246, 255, 0.8);
-  font-size: 17px;
-  line-height: 1.7;
-}
-
-.feature-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 24px;
-}
-
-.feature-row span {
-  padding: 9px 13px;
-  color: rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
-  backdrop-filter: blur(10px);
-  font-weight: 700;
-}
-
-img {
-  width: min(360px, 86%);
-  margin-top: 44px;
-  filter: drop-shadow(0 24px 36px rgba(0, 0, 0, 0.26));
-  animation: float-console 5s ease-in-out infinite;
-}
-
-.auth-panel {
+.auth-stage {
   position: relative;
   z-index: 2;
-  display: grid;
-  align-items: center;
-  padding: 96px 34px 48px;
-  background:
-    linear-gradient(180deg, rgba(var(--bg-page-rgb), 0.62), rgba(var(--bg-page-rgb), 0.9)),
-    radial-gradient(circle at 50% 8%, color-mix(in srgb, var(--color-primary), transparent 84%), transparent 34%);
-  backdrop-filter: blur(18px);
+  width: min(100%, 440px);
 }
 
-@keyframes star-drift {
+@keyframes drift-a {
   from {
     transform: translate3d(0, 0, 0);
   }
 
   to {
-    transform: translate3d(-92px, 92px, 0);
+    transform: translate3d(-200px, 200px, 0);
   }
 }
 
-@keyframes nebula-breathe {
+@keyframes drift-b {
   from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(130px, -130px, 0);
+  }
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.7;
     transform: scale(1);
   }
 
   to {
-    transform: scale(1.05);
+    opacity: 1;
+    transform: scale(1.07);
   }
 }
 
-@keyframes float-console {
+@keyframes orbit-float {
   0%,
   100% {
-    transform: translateY(0);
+    opacity: 0.34;
   }
 
   50% {
-    transform: translateY(-10px);
+    opacity: 0.5;
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 560px) {
   .auth-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .intro {
-    min-height: 440px;
-    padding: 92px 28px 36px;
+    padding: 84px 14px 28px;
   }
 
   .auth-theme {
-    right: 18px;
+    top: 14px;
+    right: 14px;
   }
 
-  .auth-panel {
-    padding: 28px 18px 42px;
+  .orbit {
+    width: 460px;
+    height: 460px;
   }
 }
 </style>

@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 
-export type ThemeName = 'blue' | 'red' | 'orange' | 'pink' | 'dark'
+export type ThemeName = 'blue' | 'red' | 'orange' | 'pink' | 'cream' | 'dark'
 
 export interface ThemeOption {
   name: ThemeName
@@ -11,11 +11,12 @@ export interface ThemeOption {
 const STORAGE_KEY = 'cppkid-theme'
 
 export const themeOptions: ThemeOption[] = [
-  { name: 'blue', label: '蓝色', tone: '科技学习' },
-  { name: 'red', label: '红色', tone: '挑战竞赛' },
-  { name: 'orange', label: '橙色', tone: '活力成长' },
-  { name: 'pink', label: '粉色', tone: '轻松可爱' },
-  { name: 'dark', label: '暗夜', tone: '沉浸护眼' }
+  { name: 'blue', label: '静谧岛蓝', tone: '现代编辑' },
+  { name: 'red', label: '竞赛红', tone: '挑战热血' },
+  { name: 'orange', label: '活力橙', tone: '温暖成长' },
+  { name: 'pink', label: '俏皮粉', tone: '轻松可爱' },
+  { name: 'cream', label: '奶油糖果', tone: '温暖童趣' },
+  { name: 'dark', label: '深夜星海', tone: '沉浸科技' }
 ]
 
 const names = themeOptions.map((item) => item.name)

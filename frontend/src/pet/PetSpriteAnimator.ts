@@ -14,6 +14,7 @@ interface AtlasClip {
 
 const CELL_WIDTH = 192
 const CELL_HEIGHT = 208
+const MOTION_STATES = new Set<PetState>(['dragging', 'released', 'gliding', 'flyingToEdge'])
 
 const ATLAS_CLIPS: Record<AtlasRow, AtlasClip> = {
   idle: { row: 0, frames: 6, fps: 5, loop: true },
@@ -51,8 +52,10 @@ export class PetSpriteAnimator {
   private state: PetState = 'idle'
   private row: AtlasRow = 'idle'
   private facing: -1 | 1 = 1
-  private elapsed = 0
-  private motionSpeed = 0
+  private phase = 0
+  private horizontalSpeed = 0
+  private motionAgeMs = Number.POSITIVE_INFINITY
+  private runningActive = false
   private lowPerformance = false
   private reducedMotion = false
 
@@ -72,20 +75,26 @@ export class PetSpriteAnimator {
   }
 
   setState(state: PetState) {
+    const keepStride = MOTION_STATES.has(this.state) && MOTION_STATES.has(state)
     this.state = state
-    this.elapsed = 0
-    this.selectRow()
-    this.applyFrame(0)
+    if (!keepStride) {
+      this.phase = 0
+      this.runningActive = false
+    }
+    this.selectRow(!keepStride)
+    this.applyFrame(Math.floor(this.phase) % this.clip.frames)
   }
 
   setFacing(facing: -1 | 1) {
     if (this.facing === facing) return
     this.facing = facing
     this.selectRow(false)
+    this.applyFrame(Math.floor(this.phase) % this.clip.frames)
   }
 
   setMotion(frame: PetDragFrame) {
-    this.motionSpeed = frame.velocity.speed
+    this.horizontalSpeed = Math.abs(frame.velocity.x)
+    this.motionAgeMs = 0
   }
 
   setLowPerformance(value: boolean) {
@@ -97,14 +106,26 @@ export class PetSpriteAnimator {
   }
 
   update(deltaMs: number) {
+    const safeDelta = Math.min(50, deltaMs)
+    this.motionAgeMs += safeDelta
+    const isMoving = MOTION_STATES.has(this.state)
+    // Pointer events stop when the pointer pauses. Fade stale velocity so feet stop too.
+    const freshness = Math.max(0, 1 - Math.max(0, this.motionAgeMs - 80) / 180)
+    const speed = this.horizontalSpeed * freshness
+    if (isMoving) {
+      if (this.runningActive ? speed < 70 : speed > 140) {
+        this.runningActive = !this.runningActive
+        this.selectRow()
+      }
+    }
     const clip = this.clip
-    const speedRatio = Math.min(1, this.motionSpeed / petMotionConfig.maxDragSpeed)
-    const isMoving = ['dragging', 'gliding', 'flyingToEdge'].includes(this.state)
-    let fps = isMoving ? clip.fps * (0.78 + speedRatio * 1.15) : clip.fps
+    const speedRatio = Math.min(1, speed / petMotionConfig.maxDragSpeed)
+    let fps = isMoving && this.runningActive ? clip.fps * (0.78 + speedRatio * 1.15) : clip.fps
     if (this.lowPerformance) fps *= 0.72
     if (this.reducedMotion) fps *= 0.45
-    this.elapsed += Math.min(50, deltaMs)
-    const rawIndex = Math.floor(this.elapsed / Math.max(45, 1000 / fps))
+    // Integrate phase instead of multiplying total time by a changing frame rate.
+    this.phase += safeDelta * Math.min(fps, 1000 / 45) / 1000
+    const rawIndex = Math.floor(this.phase)
     const index = clip.loop ? rawIndex % clip.frames : Math.min(clip.frames - 1, rawIndex)
     this.applyFrame(clip.reverse ? clip.frames - 1 - index : index)
   }
@@ -120,12 +141,12 @@ export class PetSpriteAnimator {
 
   private selectRow(resetElapsed = true) {
     let next = STATE_CLIPS[this.state]
-    if (['dragging', 'gliding', 'flyingToEdge'].includes(this.state)) {
-      next = this.facing < 0 ? 'running-left' : 'running-right'
+    if (MOTION_STATES.has(this.state)) {
+      next = this.runningActive ? (this.facing < 0 ? 'running-left' : 'running-right') : 'idle'
     }
     if (next === this.row) return
     this.row = next
-    if (resetElapsed) this.elapsed = 0
+    if (resetElapsed) this.phase = 0
   }
 
   private applyFrame(index: number) {

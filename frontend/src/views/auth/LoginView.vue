@@ -1,11 +1,20 @@
 <template>
-  <section class="auth-card">
-    <div class="card-glow" />
+  <section class="login-card">
+    <div class="card-accent" />
+
+    <header class="card-brand">
+      <div class="brand-mark">C++</div>
+      <div class="brand-name">
+        <strong>题屿</strong>
+        <span>CppKid · 学习星球</span>
+      </div>
+    </header>
+
     <div class="card-head">
-      <span class="badge">学习星球入口</span>
-      <h2>欢迎回来</h2>
-      <p class="muted">登录后继续你的 C++ 闯关、比赛和课堂练习。</p>
+      <h1>回到你的学习星球</h1>
+      <p>继续闯关、比赛和成长记录，把每一个想法写成能跑起来的 C++ 程序。</p>
     </div>
+
     <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
       <el-form-item label="账号" prop="username">
         <el-input v-model.trim="form.username" size="large" autocomplete="username" :prefix-icon="User" placeholder="请输入账号" />
@@ -22,10 +31,11 @@
         />
       </el-form-item>
       <el-button type="primary" size="large" :loading="loading" native-type="submit" class="full">
-        {{ loading ? '正在进入你的学习星球' : '进入学习星球' }}
+        {{ loading ? '正在进入学习星球' : '进入学习星球' }}
       </el-button>
     </el-form>
-    <p class="helper">忘记密码可以联系老师重置，别担心，进度还在。</p>
+
+    <p class="helper">忘记密码？联系老师重置，你的进度都会为你保留。</p>
     <p v-if="registrationEnabled" class="switch">还没有账号？<router-link to="/register">创建一个新账号</router-link></p>
     <p v-else class="switch muted">当前未开放自主注册：老师请联系超级管理员，学生请联系老师。</p>
   </section>
@@ -84,89 +94,133 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
-.auth-card {
+.login-card {
   position: relative;
   isolation: isolate;
-  align-self: center;
-  width: min(100%, 420px);
-  margin: 0 auto;
-  padding: 30px;
+  width: 100%;
+  padding: 34px 34px 30px;
   overflow: hidden;
   background: var(--surface-glass);
   border: 1px solid var(--border-soft);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-hover);
-  backdrop-filter: blur(24px);
-  animation: auth-card-in 0.45s var(--ease-out);
+  border-radius: 28px;
+  box-shadow: var(--shadow-hover), 0 24px 80px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(28px) saturate(1.15);
+  animation: card-in 0.55s var(--ease-out);
 }
 
-.card-glow {
+.card-accent {
   position: absolute;
-  inset: -90px -80px auto auto;
-  z-index: -1;
-  width: 190px;
-  height: 190px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--color-primary), transparent 62%), transparent 70%);
-  border-radius: 999px;
+  inset: 0 0 auto 0;
+  z-index: 1;
+  height: 3px;
+  background: linear-gradient(90deg, var(--color-primary), var(--color-accent));
+  opacity: 0.9;
+}
+
+.card-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 30px;
+}
+
+.brand-mark {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  color: var(--text-inverse);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
+  border-radius: 14px;
+  box-shadow: 0 12px 26px color-mix(in srgb, var(--color-primary), transparent 60%);
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: -0.5px;
+}
+
+.brand-name {
+  display: grid;
+  gap: 3px;
+}
+
+.brand-name strong {
+  color: var(--text-primary);
+  font-size: 21px;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+.brand-name span {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .card-head {
   margin-bottom: 24px;
 }
 
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 7px 11px;
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  border: 1px solid var(--border-soft);
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 800;
+.card-head h1 {
+  margin: 0 0 9px;
+  color: var(--text-primary);
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
 }
 
-h2 {
-  margin: 14px 0 8px;
-  color: var(--text-primary);
-  font-size: 32px;
-  line-height: 1.1;
+.card-head p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.7;
 }
 
 .full {
   width: 100%;
-  height: 48px;
-  margin-top: 6px;
+  height: 50px;
+  margin-top: 8px;
   font-size: 16px;
 }
 
 .helper {
-  margin: 14px 0 0;
+  margin: 20px 0 0;
+  padding-top: 16px;
   color: var(--text-muted);
+  border-top: 1px solid var(--border-soft);
   font-size: 13px;
   line-height: 1.6;
-}
-
-.switch {
-  margin: 18px 0 0;
-  color: var(--text-secondary);
   text-align: center;
 }
 
-a {
-  color: var(--color-primary);
-  font-weight: 700;
+.switch {
+  margin: 16px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  text-align: center;
 }
 
-@keyframes auth-card-in {
+.switch a {
+  color: var(--color-primary);
+  font-weight: 800;
+}
+
+@keyframes card-in {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.98);
+    transform: translateY(18px) scale(0.98);
   }
 
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 560px) {
+  .login-card {
+    padding: 26px 22px 24px;
   }
 }
 </style>

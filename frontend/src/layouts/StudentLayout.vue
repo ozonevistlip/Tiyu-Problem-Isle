@@ -33,6 +33,9 @@
           <template #title>管理自身账号</template>
         </el-menu-item>
       </el-menu>
+      <div v-if="!isCollapsed" class="sidebar-footer">
+        <ThemeSwitcher />
+      </div>
     </el-aside>
     <el-container>
       <el-main>
@@ -50,6 +53,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { DataAnalysis, Expand, Fold, HomeFilled, Opportunity, School, Trophy, UserFilled } from '@element-plus/icons-vue'
+import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 import PetWidget from '@/components/pet/PetWidget.vue'
 import { usePet } from '@/composables/usePet'
 import { usePetCatalogStore } from '@/stores/petCatalog'
@@ -72,6 +76,8 @@ onUnmounted(() => window.removeEventListener('focus', refreshOnFocus))
 .el-aside {
   position: relative;
   z-index: 2;
+  display: flex;
+  flex-direction: column;
   background: var(--surface-nav);
   border-right: 1px solid var(--border-color);
   box-shadow: var(--shadow-soft);
@@ -133,7 +139,14 @@ onUnmounted(() => window.removeEventListener('focus', refreshOnFocus))
 }
 
 .el-menu {
+  flex: 1;
+  overflow-y: auto;
   border-right: 0;
+}
+
+.sidebar-footer {
+  padding: 12px;
+  border-top: 1px solid var(--border-color);
 }
 
 :deep(.el-menu--collapse) {

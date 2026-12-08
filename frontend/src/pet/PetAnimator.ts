@@ -69,8 +69,6 @@ export class PetAnimator {
     const progress = duration ? Math.min(1, this.elapsed / duration) : 0
     const motionFactor = this.reducedMotion ? 0.25 : this.lowPerformance ? 0.55 : 1
     const frame = this.motion
-    const speedRatio = Math.min(1, (frame?.velocity.speed ?? 0) / petMotionConfig.maxDragSpeed)
-
     switch (this.state) {
       case 'idle':
         this.bodyMotion.y = Math.sin(this.elapsed / 680) * 3.2 * motionFactor
@@ -130,17 +128,15 @@ export class PetAnimator {
         break
       }
       case 'dragging': {
-        const targetRotation = Math.max(-petMotionConfig.maxTiltAngle, Math.min(petMotionConfig.maxTiltAngle,
-          ((frame?.velocity.x ?? 0) / petMotionConfig.maxDragSpeed) * petMotionConfig.maxTiltAngle +
-          ((frame?.velocity.y ?? 0) / petMotionConfig.maxDragSpeed) * 0.045
+        const targetRotation = Math.max(-0.06, Math.min(0.06,
+          ((frame?.velocity.x ?? 0) / petMotionConfig.maxDragSpeed) * 0.06
         ))
         const smoothing = frame?.sharpTurn ? 0.1 : petMotionConfig.dragSmoothing
         this.currentRotation += (targetRotation - this.currentRotation) * smoothing
-        this.bodyMotion.rotation = this.currentRotation
-        const hover = Math.sin(this.elapsed * (0.009 + speedRatio * 0.012)) * (1.8 + speedRatio * 1.2) * motionFactor
-        this.bodyMotion.y = -6 + hover
-        this.bodyMotion.scale.set(0.965 + speedRatio * 0.025, 0.95 - speedRatio * 0.015)
-        this.setShadow(0.82 + speedRatio * 0.15, 0.1, 7)
+        this.bodyMotion.rotation = this.currentRotation * motionFactor
+        this.bodyMotion.y = 0
+        this.bodyMotion.scale.set(1)
+        this.setShadow(1, 0.16, 0)
         if (frame) this.particles.emitMotion(frame)
         break
       }

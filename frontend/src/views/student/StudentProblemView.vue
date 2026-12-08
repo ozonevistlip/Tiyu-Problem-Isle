@@ -255,18 +255,18 @@ onUnmounted(() => window.clearInterval(pollTimer))
   gap: 12px;
   align-items: center;
   padding: 12px;
-  background: #f7f8fa;
-  border: 1px solid #d8e2ec;
-  border-radius: 8px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
 }
 
 .custom-test-panel {
   display: grid;
   gap: 12px;
   padding: 12px;
-  border: 1px solid #d8e2ec;
-  border-radius: 8px;
-  background: #fbfcfe;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
 }
 
 .custom-test-header {
@@ -299,13 +299,13 @@ onUnmounted(() => window.clearInterval(pollTimer))
 
 .custom-test-error {
   flex-basis: 100%;
-  color: #c45656;
+  color: var(--color-danger);
   white-space: pre-wrap;
 }
 
 .error-message {
   flex-basis: 100%;
-  color: #c45656;
+  color: var(--color-danger);
   line-height: 1.5;
   white-space: pre-wrap;
 }

@@ -99,7 +99,7 @@ onUnmounted(() => editor?.dispose())
 .code-editor {
   width: 100%;
   overflow: hidden;
-  border: 1px solid #1f2a44;
+  border: 1px solid var(--code-border);
   border-radius: 8px;
 }
 </style>

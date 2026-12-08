@@ -108,7 +108,11 @@ small {
   background: linear-gradient(135deg, #ec4899, #a855f7);
 }
 
+.theme-menu-item[data-theme-preview='cream'] .preview-dot {
+  background: linear-gradient(135deg, #f4749b, #ff8a5c);
+}
+
 .theme-menu-item[data-theme-preview='dark'] .preview-dot {
-  background: linear-gradient(135deg, #38bdf8, #8b5cf6);
+  background: linear-gradient(135deg, #38bdf8, #5eead4);
 }
 </style>

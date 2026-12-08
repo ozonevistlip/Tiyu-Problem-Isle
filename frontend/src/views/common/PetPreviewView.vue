@@ -120,11 +120,11 @@ onMounted(() => pet.welcome('这是互动宠物实验室，来试试不同的学
 .preview-card small { color: var(--text-muted); }
 .preview-progress { height: 12px; margin: 28px 0 8px; overflow: hidden; background: var(--surface-soft); border-radius: 999px; }
 .preview-progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--color-primary), var(--color-accent)); border-radius: inherit; }
-.preview-editor { padding: 0; overflow: hidden; background: #101827; border-color: #24344e; }
-.preview-editor__bar { justify-content: space-between; padding: 12px 16px; color: #a9bad1; background: #172237; font-size: 12px; font-weight: 800; }
-.preview-editor pre { min-height: 310px; padding: 24px; margin: 0; color: #d5e1f2; font: 14px/1.8 Consolas, monospace; }
-.preview-editor b { color: #78b9ff; }
-.preview-editor code span { color: #7f94ad; }
+.preview-editor { padding: 0; overflow: hidden; background: var(--code-bg); border-color: var(--code-border); }
+.preview-editor__bar { justify-content: space-between; padding: 12px 16px; color: var(--code-muted); background: var(--code-surface); font-size: 12px; font-weight: 800; }
+.preview-editor pre { min-height: 310px; padding: 24px; margin: 0; color: var(--code-text); font: 14px/1.8 Consolas, monospace; }
+.preview-editor b { color: var(--code-accent); }
+.preview-editor code span { color: var(--code-muted); }
 
 @media (max-width: 820px) {
   .preview-hero,

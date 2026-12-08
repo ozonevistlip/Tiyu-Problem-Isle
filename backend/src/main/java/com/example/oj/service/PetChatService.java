@@ -40,7 +40,9 @@ public class PetChatService {
         }
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content",
-                "你正在与少儿编程学习网站的学生交流。回答要友善、简短、适龄；不要索取个人信息；编程题先引导思考。\n宠物性格设定：" + prompt));
+                "你正在与少儿编程学习网站的学生交流。回答要友善、适龄；不要索取个人信息；编程题先引导思考。"
+                        + "请用纯文本回答，不使用 Markdown 标记；尽量在 200 个汉字内讲完整，较复杂的问题先给出三步以内的建议。"
+                        + "\n宠物性格设定：" + prompt));
         for (ChatMessage message : history) {
             if (message == null || !("user".equals(message.role()) || "assistant".equals(message.role()))
                     || message.content() == null || message.content().isBlank()
@@ -51,7 +53,7 @@ public class PetChatService {
         }
         try {
             String body = objectMapper.writeValueAsString(Map.of(
-                    "model", model, "messages", messages, "stream", false, "max_tokens", 400,
+                    "model", model, "messages", messages, "stream", false, "max_tokens", 1024,
                     "thinking", Map.of("type", "disabled")));
             HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl.replaceAll("/+$", "") + "/chat/completions"))
                     .timeout(Duration.ofSeconds(45))
@@ -62,8 +64,11 @@ public class PetChatService {
             if (response.statusCode() != 200) {
                 throw new BusinessException(ErrorCode.OPERATION_ERROR, "宠物暂时无法回复，请稍后重试");
             }
-            JsonNode content = objectMapper.readTree(response.body()).path("choices").path(0)
-                    .path("message").path("content");
+            JsonNode choice = objectMapper.readTree(response.body()).path("choices").path(0);
+            if ("length".equals(choice.path("finish_reason").asText())) {
+                throw new BusinessException(ErrorCode.OPERATION_ERROR, "宠物的回答太长了，请换个更具体的问题再试");
+            }
+            JsonNode content = choice.path("message").path("content");
             if (!content.isTextual() || content.asText().isBlank()) {
                 throw new BusinessException(ErrorCode.OPERATION_ERROR, "宠物暂时无法回复，请稍后重试");
             }
