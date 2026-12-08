@@ -27,7 +27,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(jwtInterceptor)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns("/api/auth/register", "/api/auth/login", "/api/auth/public-config",
-                        "/api/health", "/api/public/**", "/api/learning/stream/**");
+                        "/api/health", "/api/public/**", "/api/learning/stream/**", "/api/exam-videos/stream/*");
         registry.addInterceptor(superAdminInterceptor).addPathPatterns("/api/super-admin/**");
     }
 

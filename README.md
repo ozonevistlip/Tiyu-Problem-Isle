@@ -99,6 +99,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\stop-dev.ps1
 2. `backend/sql/teaching_migration.sql`：班级类型和课后内容。
 3. `backend/sql/lesson_student_tier_migration.sql`：学生的逐课学习类别。
 4. `backend/sql/pet_migration.sql`：宠物资料和发放记录。
+5. `backend/sql/exam_video_migration.sql`：赛考视频类型、年份、名称及文件记录。视频文件存放在现有的 `VIDEO_DIR` 中。
 
 例如，在仓库根目录执行单个迁移：
 

@@ -27,6 +27,7 @@
           <el-icon><DataAnalysis /></el-icon>
           <template #title>代码可视化</template>
         </el-menu-item>
+        <el-menu-item index="/student/exam-videos"><el-icon><VideoPlay /></el-icon><template #title>赛考视频解析</template></el-menu-item>
         <el-menu-item index="/student/pets"><el-icon><Opportunity /></el-icon><template #title>宠物伙伴</template></el-menu-item>
         <el-menu-item index="/student/account">
           <el-icon><UserFilled /></el-icon>
@@ -52,7 +53,7 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { DataAnalysis, Expand, Fold, HomeFilled, Opportunity, School, Trophy, UserFilled } from '@element-plus/icons-vue'
+import { DataAnalysis, Expand, Fold, HomeFilled, VideoPlay, Opportunity, School, Trophy, UserFilled } from '@element-plus/icons-vue'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
 import PetWidget from '@/components/pet/PetWidget.vue'
 import { usePet } from '@/composables/usePet'

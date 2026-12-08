@@ -36,7 +36,7 @@ class LearningControllerTest {
     private final ClassMemberMapper members = mock(ClassMemberMapper.class);
     private final LessonStudentTierMapper lessonTiers = mock(LessonStudentTierMapper.class);
     private final UserMapper users = mock(UserMapper.class);
-    private final LearningController controller = new LearningController(types, lessons, materials, classes, members, lessonTiers, users);
+    private final LearningController controller = new LearningController(types, lessons, materials, classes, members, lessonTiers, users, new com.example.oj.service.VideoFiles("./teaching-videos"));
 
     @AfterEach
     void cleanup() { UserContext.clear(); }

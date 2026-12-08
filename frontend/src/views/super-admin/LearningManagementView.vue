@@ -37,10 +37,11 @@
         <el-table-column label="类别" width="100"><template #default="{ row }">{{ tierNames[row.tier as Tier] }}</template></el-table-column>
         <el-table-column label="形式" width="100"><template #default="{ row }">{{ row.kind === 'VIDEO' ? '视频' : '作业' }}</template></el-table-column>
         <el-table-column prop="content" label="作业内容" show-overflow-tooltip />
-        <el-table-column label="操作" width="100"><template #default="{ row }"><el-button link type="danger" @click="removeMaterial(row)">删除</el-button></template></el-table-column>
+        <el-table-column label="操作" width="150"><template #default="{ row }"><el-button v-if="row.kind === 'VIDEO'" link type="primary" @click="playMaterial(row)">观看</el-button><el-button link type="danger" @click="removeMaterial(row)">删除</el-button></template></el-table-column>
       </el-table>
     </section>
 
+    <VideoPlayerDialog ref="player" />
     <el-dialog v-model="typeVisible" :title="typeForm.id ? '编辑班级类型' : '新增班级类型'" width="440px">
       <el-form label-position="top"><el-form-item label="类型名称"><el-input v-model.trim="typeForm.name" placeholder="例如 4.0" /></el-form-item><el-form-item label="说明"><el-input v-model="typeForm.description" /></el-form-item></el-form>
       <template #footer><el-button @click="typeVisible = false">取消</el-button><el-button type="primary" @click="saveType">保存</el-button></template>
@@ -64,7 +65,8 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
-import { tierNames, listTypesApi, createTypeApi, updateTypeApi, deleteTypeApi, listLessonsApi, createLessonApi, updateLessonApi, deleteLessonApi, listMaterialsApi, createHomeworkApi, uploadVideoApi, deleteMaterialApi } from '@/api/learning'
+import VideoPlayerDialog from '@/components/VideoPlayerDialog.vue'
+import { videoStreamUrl, tierNames, listTypesApi, createTypeApi, updateTypeApi, deleteTypeApi, listLessonsApi, createLessonApi, updateLessonApi, deleteLessonApi, listMaterialsApi, createHomeworkApi, uploadVideoApi, deleteMaterialApi } from '@/api/learning'
 import type { ClassType, Lesson, Material, Tier } from '@/api/learning'
 
 const types = ref<ClassType[]>([]), lessons = ref<Lesson[]>([]), materials = ref<Material[]>([])
@@ -74,6 +76,11 @@ const typeForm = reactive({ id: 0, name: '', description: '' })
 const lessonForm = reactive({ id: 0, title: '', lessonOrder: 1, published: false })
 const homeworkForm = reactive<{ title: string; tier: Tier; content: string }>({ title: '', tier: 'BASIC', content: '' })
 const videoForm = reactive<{ title: string; tier: Tier; file?: File }>({ title: '', tier: 'BASIC' })
+
+const player = ref<InstanceType<typeof VideoPlayerDialog>>()
+function playMaterial(material: Material) {
+  player.value?.play(material.title, () => videoStreamUrl(material.id))
+}
 
 async function loadTypes() { types.value = await listTypesApi() }
 async function chooseType(type: ClassType) { selectedType.value = type; selectedLesson.value = undefined; materials.value = []; lessons.value = await listLessonsApi(type.id) }

@@ -7,14 +7,14 @@ import com.example.oj.common.Result;
 import com.example.oj.entity.*;
 import com.example.oj.mapper.*;
 import com.example.oj.utils.UserContext;
+import com.example.oj.service.VideoFiles;
+import static com.example.oj.service.VideoFiles.Library.LESSON;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,11 +22,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequiredArgsConstructor
@@ -40,11 +36,7 @@ public class LearningController {
     private final LessonStudentTierMapper lessonTierMapper;
     private final UserMapper userMapper;
 
-    @Value("${oj.video-dir:./teaching-videos}")
-    private String videoDir;
-    private final Map<String, VideoTicket> videoTickets = new ConcurrentHashMap<>();
-
-    private record VideoTicket(Long materialId, Long studentId, Instant expiresAt) {}
+    private final VideoFiles videoFiles;
 
     @GetMapping("/types")
     public Result<List<ClassType>> types() {
@@ -166,18 +158,8 @@ public class LearningController {
         UserContext.requireSuperAdmin();
         requireLesson(id);
         checkTier(tier);
-        if (title.isBlank() || file.isEmpty() || file.getSize() > 500L * 1024 * 1024) {
-            throw new BusinessException(ErrorCode.PARAM_ERROR, "标题不能为空，视频大小不能超过 500MB");
-        }
-        String mime = file.getContentType();
-        if (mime == null || !mime.startsWith("video/")) {
-            throw new BusinessException(ErrorCode.PARAM_ERROR, "只能上传视频文件");
-        }
-        Path directory = Path.of(videoDir).toAbsolutePath().normalize();
-        Files.createDirectories(directory);
-        String key = UUID.randomUUID().toString();
-        Path target = directory.resolve(key);
-        file.transferTo(target);
+        if (title.isBlank()) throw new BusinessException(ErrorCode.PARAM_ERROR, "标题不能为空");
+        String key = videoFiles.store(file);
         LessonMaterial material = new LessonMaterial();
         material.setLessonId(id);
         material.setTier(tier);
@@ -185,11 +167,11 @@ public class LearningController {
         material.setTitle(title.trim());
         material.setFilePath(key);
         material.setFileName(file.getOriginalFilename());
-        material.setMimeType(mime);
+        material.setMimeType(file.getContentType());
         try {
             materialMapper.insert(material);
         } catch (RuntimeException ex) {
-            Files.deleteIfExists(target);
+            videoFiles.delete(key);
             throw ex;
         }
         return Result.success(material);
@@ -265,62 +247,43 @@ public class LearningController {
 
     @GetMapping("/videos/{id}")
     public ResponseEntity<FileSystemResource> video(@PathVariable Long id) {
-        UserContext.requireStudent();
-        return videoForStudent(id, UserContext.userId());
+        return streamVideo(id, UserContext.userId());
     }
 
     @GetMapping("/videos/{id}/ticket")
     public Result<Map<String, String>> videoTicket(@PathVariable Long id) {
-        UserContext.requireStudent();
         authorizeVideo(id, UserContext.userId());
-        Instant now = Instant.now();
-        videoTickets.entrySet().removeIf(entry -> entry.getValue().expiresAt().isBefore(now));
-        String ticket = UUID.randomUUID().toString();
-        videoTickets.put(ticket, new VideoTicket(id, UserContext.userId(), now.plusSeconds(3600)));
-        return Result.success(Map.of("ticket", ticket));
+        return Result.success(Map.of("ticket", videoFiles.issue(LESSON, id, UserContext.userId())));
     }
 
     @GetMapping("/stream/{ticket}")
     public ResponseEntity<FileSystemResource> stream(@PathVariable String ticket) {
-        VideoTicket grant = videoTickets.get(ticket);
-        if (grant == null || grant.expiresAt().isBefore(Instant.now())) {
-            videoTickets.remove(ticket);
-            throw new BusinessException(ErrorCode.FORBIDDEN, "播放凭证已失效");
-        }
-        return videoForStudent(grant.materialId(), grant.studentId());
+        var grant = videoFiles.redeem(LESSON, ticket);
+        return streamVideo(grant.videoId(), grant.viewerId());
     }
 
-    private ResponseEntity<FileSystemResource> videoForStudent(Long id, Long studentId) {
-        LessonMaterial material = authorizeVideo(id, studentId);
-        Path path = Path.of(videoDir).toAbsolutePath().normalize().resolve(material.getFilePath()).normalize();
-        if (!path.startsWith(Path.of(videoDir).toAbsolutePath().normalize()) || !Files.isRegularFile(path)) {
-            throw new BusinessException(ErrorCode.NOT_FOUND, "视频文件不存在");
-        }
-        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "inline")
-                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-                .header("Referrer-Policy", "no-referrer")
-                .contentType(MediaType.parseMediaType(material.getMimeType()))
-                .body(new FileSystemResource(path));
+    private ResponseEntity<FileSystemResource> streamVideo(Long id, Long viewerId) {
+        LessonMaterial material = authorizeVideo(id, viewerId);
+        return videoFiles.stream(material.getFilePath(), material.getMimeType());
     }
 
-    private LessonMaterial authorizeVideo(Long id, Long studentId) {
-        User student = userMapper.selectById(studentId);
-        if (student == null || !"student".equals(student.getRole())
-                || !Integer.valueOf(1).equals(student.getStatus())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
+    private LessonMaterial authorizeVideo(Long id, Long viewerId) {
+        User viewer = userMapper.selectById(viewerId);
+        if (viewer == null || !Integer.valueOf(1).equals(viewer.getStatus())) throw new BusinessException(ErrorCode.FORBIDDEN);
         LessonMaterial material = requireMaterial(id);
         if (!"VIDEO".equals(material.getKind())) throw new BusinessException(ErrorCode.NOT_FOUND);
+        if ("SUPER_ADMIN".equals(viewer.getRole())) return material;
+        if (!"student".equals(viewer.getRole())) throw new BusinessException(ErrorCode.FORBIDDEN);
         Lesson lesson = requireLesson(material.getLessonId());
         if (!Integer.valueOf(1).equals(lesson.getStatus())) throw new BusinessException(ErrorCode.FORBIDDEN);
         boolean allowed = lessonTierMapper.selectList(new LambdaQueryWrapper<LessonStudentTier>()
                 .eq(LessonStudentTier::getLessonId, lesson.getId())
-                .eq(LessonStudentTier::getStudentId, studentId)
+                .eq(LessonStudentTier::getStudentId, viewerId)
                 .eq(LessonStudentTier::getTier, material.getTier())).stream().anyMatch(assignment -> {
                     ClassGroup group = classMapper.selectById(assignment.getClassId());
                     boolean isMember = memberMapper.selectCount(new LambdaQueryWrapper<ClassMember>()
                             .eq(ClassMember::getClassId, assignment.getClassId())
-                            .eq(ClassMember::getStudentId, studentId)) > 0;
+                            .eq(ClassMember::getStudentId, viewerId)) > 0;
                     return group != null && Integer.valueOf(1).equals(group.getStatus())
                             && lesson.getClassTypeId().equals(group.getClassTypeId()) && isMember;
                 });
@@ -360,7 +323,7 @@ public class LearningController {
 
     private void deleteMaterialFile(LessonMaterial material) {
         if (material.getFilePath() == null) return;
-        try { Files.deleteIfExists(Path.of(videoDir).toAbsolutePath().normalize().resolve(material.getFilePath())); }
+        try { videoFiles.delete(material.getFilePath()); }
         catch (IOException ignored) { /* Metadata deletion still succeeds; orphan cleanup can be retried. */ }
     }
 
