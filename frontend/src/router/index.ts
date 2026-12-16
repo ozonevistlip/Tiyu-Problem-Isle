@@ -21,6 +21,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: '', component: () => import('@/views/super-admin/AdminDashboardView.vue') },
       { path: 'users', component: () => import('@/views/super-admin/UserManagementView.vue') },
+      { path: 'acgo', component: () => import('@/views/common/AcgoTeams.vue'), props: { admin: true } },
       { path: 'learning', component: () => import('@/views/super-admin/LearningManagementView.vue') },
       { path: 'exam-videos', component: () => import('@/views/common/ExamVideosView.vue') },
       { path: 'pets', component: () => import('@/views/super-admin/PetManagementView.vue') },
@@ -35,6 +36,7 @@ const routes: RouteRecordRaw[] = [
     meta: { role: 'teacher' },
     children: [
       { path: '', component: () => import('@/views/teacher/TeacherHomeView.vue') },
+      { path: 'acgo', redirect: '/teacher/classes?tab=acgo' },
       { path: 'classes', component: () => import('@/views/teacher/ClassListView.vue') },
       { path: 'classes/:classId', component: () => import('@/views/teacher/ClassDetailView.vue') },
       { path: 'students', component: () => import('@/views/teacher/StudentAccountsView.vue') },

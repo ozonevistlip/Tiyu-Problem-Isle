@@ -1,12 +1,18 @@
 <template>
   <div class="page">
-    <PageHeader title="班级学生" subtitle="每节课分别为每名学生设置基础、成长或挑战类别" back>
-      <template #actions>
+    <PageHeader :title="className || '班级学生'" back>
+      <template v-if="tab === 'homework'" #actions>
         <el-button @click="$router.push('/teacher/students')">管理学生账号</el-button>
         <el-input v-model.trim="studentKeyword" clearable placeholder="学生账号或 ID" class="student-input" />
         <el-button type="primary" @click="add">添加学生</el-button>
       </template>
     </PageHeader>
+    <el-tabs v-model="tab">
+      <el-tab-pane name="homework" label="设置课后作业类别" />
+      <el-tab-pane name="practice" label="学生额外做题情况" />
+    </el-tabs>
+    <ClassPractice v-if="tab === 'practice'" :key="classId" :class-id="classId" />
+    <template v-else>
     <div class="panel lesson-choice">
       <span>选择课次</span>
       <el-select v-model="selectedLessonId" placeholder="请选择课次" class="lesson-select">
@@ -25,6 +31,7 @@
         <template #default="{ row }"><el-button text type="danger" @click="remove(row.id)">移除</el-button></template>
       </el-table-column>
     </el-table>
+    </template>
   </div>
 </template>
 
@@ -33,6 +40,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
+import ClassPractice from './ClassPractice.vue'
 import { addStudentApi, listClassStudentsApi, listClassesApi, removeStudentApi } from '@/api/teacherClass'
 import type { UserInfo } from '@/api/types'
 import { listLessonsApi, tierNames } from '@/api/learning'
@@ -40,6 +48,8 @@ import type { Lesson, Tier } from '@/api/learning'
 import { lessonTiersApi, setLessonTierApi } from '@/api/teacherStudents'
 
 const route = useRoute()
+const tab = ref('homework')
+const className = ref('')
 const classId = computed(() => Number(route.params.classId))
 const loading = ref(false)
 const studentKeyword = ref('')
@@ -53,6 +63,7 @@ async function load() {
   loading.value = true
   try {
     const currentClass = (await listClassesApi()).find(item => item.id === classId.value)
+    className.value = currentClass?.className || ''
     lessons.value = currentClass?.classTypeId ? await listLessonsApi(currentClass.classTypeId) : []
     selectedLessonId.value = lessons.value[0]?.id
     students.value = await listClassStudentsApi(classId.value)

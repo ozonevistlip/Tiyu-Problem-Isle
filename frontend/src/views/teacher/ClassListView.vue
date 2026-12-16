@@ -1,24 +1,36 @@
 <template>
   <div class="page">
-    <PageHeader title="班级管理" subtitle="创建班级并维护学生名单">
-      <template #actions><el-button type="primary" @click="openCreate">新建班级</el-button></template>
+    <PageHeader title="班级管理" subtitle="管理班级、学生名单和 ACGO 团队">
+      <template v-if="!teamsOpen" #actions><el-button type="primary" @click="openCreate">新建班级</el-button></template>
     </PageHeader>
-    <el-table v-loading="loading" :data="classes" class="panel">
-      <el-table-column prop="className" label="班级名称" />
+    <el-tabs :model-value="teamsOpen ? 'acgo' : 'classes'" @update:model-value="switchTab">
+      <el-tab-pane label="班级列表" name="classes" />
+      <el-tab-pane label="ACGO 团队" name="acgo" />
+    </el-tabs>
+    <AcgoTeams v-if="teamsOpen" />
+    <el-table v-else v-loading="loading" :data="classes" class="panel">
+      <el-table-column prop="className" label="班级名称">
+        <template #default="{ row }"><el-link type="primary" @click="$router.push('/teacher/classes/' + row.id)">{{ row.className }}</el-link></template>
+      </el-table-column>
       <el-table-column prop="classTypeName" label="班级类型" />
       <el-table-column prop="description" label="说明" />
       <el-table-column label="创建时间" width="180">
         <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
       </el-table-column>
       <el-table-column label="状态" width="100"><template #default><el-tag type="success">正常</el-tag></template></el-table-column>
-      <el-table-column label="操作" width="260">
+      <el-table-column label="操作" width="340">
         <template #default="{ row }">
           <el-button text type="primary" @click="$router.push(`/teacher/classes/${row.id}`)">详情</el-button>
+          <el-button text type="primary" @click="bindingClass = row">关联分组</el-button>
           <el-button text @click="openEdit(row)">编辑</el-button>
           <el-button text type="danger" @click="remove(row.id)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
+    <el-dialog :model-value="!!bindingClass" :title="bindingClass?.className + ' · 关联 ACGO 分组'"
+      width="min(760px, 94vw)" destroy-on-close @close="bindingClass = undefined">
+      <AcgoBinding v-if="bindingClass" :key="bindingClass.id" :class-id="bindingClass.id" @saved="bindingClass = undefined" />
+    </el-dialog>
     <el-dialog v-model="visible" :title="editingId ? '编辑班级' : '新建班级'" width="460px">
       <el-form :model="form" label-position="top">
         <el-form-item label="班级名称"><el-input v-model="form.className" /></el-form-item>
@@ -34,7 +46,10 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import AcgoBinding from './AcgoBinding.vue'
+import AcgoTeams from '@/views/common/AcgoTeams.vue'
+import { useRoute, useRouter } from 'vue-router'
+import { watch, computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { createClassApi, deleteClassApi, listClassesApi, updateClassApi } from '@/api/teacherClass'
@@ -43,6 +58,14 @@ import { formatDateTime } from '@/utils/time'
 import { listTypesApi } from '@/api/learning'
 import type { ClassType } from '@/api/learning'
 
+const route = useRoute()
+const router = useRouter()
+const teamsOpen = computed(() => route.query.tab === 'acgo')
+function switchTab(name: string | number) {
+  void router.replace({ path: '/teacher/classes', query: name === 'acgo' ? { tab: 'acgo' } : {} })
+}
+const bindingClass = ref<ClassInfo>()
+watch(teamsOpen, () => { bindingClass.value = undefined })
 const loading = ref(false)
 const saving = ref(false)
 const visible = ref(false)

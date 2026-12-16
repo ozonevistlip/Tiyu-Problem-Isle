@@ -52,14 +52,14 @@ function Stop-ProcessTree {
     Write-Host "${Label}: stopped process $RootProcessId."
 }
 
-foreach ($name in @("backend", "frontend")) {
+foreach ($name in @("backend", "frontend", "acgo")) {
     $storedPid = Get-ProjectPid -Name $name
     if ($null -eq $storedPid) {
         Write-Host "${name}: no pid file."
         continue
     }
 
-    Stop-ProcessTree -RootProcessId $storedPid -Label $name
+    Stop-ProcessTree -RootProcessId $storedPid -Label $name -RequireProjectCommandLine
     Clear-ProjectPid -Name $name
 }
 

@@ -26,6 +26,8 @@ backend/pet-assets/
 
 # Node / Vite
 frontend/node_modules/
+scripts/acgo/node_modules/
+.cppkid-acgo/
 frontend/dist/
 frontend/.vite/
 frontend/.env.local

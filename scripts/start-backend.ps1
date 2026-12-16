@@ -1,6 +1,7 @@
 . "$PSScriptRoot\common.ps1"
 
 $tools = Initialize-ProjectTools
+Initialize-AcgoEnvironment
 $backendDir = Join-Path $ProjectRoot "backend"
 $logPath = Join-Path $backendDir "backend-run.log"
 $errPath = Join-Path $backendDir "backend-run.err.log"

@@ -1,0 +1,11 @@
+{
+  "name": "cppkid-acgo-collector",
+  "private": true,
+  "scripts": {
+    "start": "node worker.mjs",
+    "login": "node collect.mjs --login",
+    "check": "node collect.mjs --check",
+    "test": "node --test"
+  },
+  "dependencies": { "playwright-core": "1.62.1" }
+}

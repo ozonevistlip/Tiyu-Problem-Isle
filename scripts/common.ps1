@@ -113,6 +113,23 @@ function Test-ProjectPortListening {
     return $null -ne $connection
 }
 
+function Initialize-AcgoEnvironment {
+    $dir = Join-Path $ProjectRoot ".tmp"
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    if (-not $env:ACGO_WORKER_PORT) { $env:ACGO_WORKER_PORT = "18766" }
+    if (-not $env:ACGO_WORKER_TOKEN) {
+        $file = Join-Path $dir "acgo-worker.key"
+        if (-not (Test-Path -LiteralPath $file)) {
+            $bytes = New-Object byte[] 32
+            $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+            try { $random.GetBytes($bytes) } finally { $random.Dispose() }
+            [System.IO.File]::WriteAllText($file, [Convert]::ToBase64String($bytes))
+        }
+        $env:ACGO_WORKER_TOKEN = (Get-Content -LiteralPath $file -Raw).Trim()
+    }
+    if ($env:ACGO_WORKER_TOKEN.Length -lt 32) { throw "ACGO_WORKER_TOKEN is too short" }
+}
+
 function Write-ProjectPid {
     param(
         [Parameter(Mandatory = $true)]

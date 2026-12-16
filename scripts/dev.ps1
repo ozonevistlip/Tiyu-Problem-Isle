@@ -37,6 +37,24 @@ if (-not $SkipRedis) {
 $backendScript = Join-Path $PSScriptRoot "start-backend.ps1"
 $frontendScript = Join-Path $PSScriptRoot "start-frontend.ps1"
 
+Initialize-AcgoEnvironment
+$worker = Join-Path $ProjectRoot "scripts\acgo\worker.mjs"
+if (-not (Test-ProjectPortListening -Port ([int]$env:ACGO_WORKER_PORT))) {
+    if (-not (Test-Path -LiteralPath (Join-Path $ProjectRoot "scripts\acgo\node_modules\playwright-core\package.json"))) {
+        & $tools.NpmCommand ci --ignore-scripts --prefix (Join-Path $ProjectRoot "scripts\acgo")
+        if ($LASTEXITCODE -ne 0) { throw "ACGO dependency installation failed." }
+    }
+    $collector = Start-Process -FilePath (Join-Path $tools.NodeBin "node.exe") -ArgumentList @("`"$worker`"") `
+        -WorkingDirectory $ProjectRoot -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput (Join-Path $ProjectRoot ".tmp\acgo-worker.log") `
+        -RedirectStandardError (Join-Path $ProjectRoot ".tmp\acgo-worker.err.log")
+    Write-ProjectPid -Name "acgo" -ProcessId $collector.Id
+    Start-Sleep -Seconds 1
+}
+$status = Invoke-RestMethod -Uri "http://127.0.0.1:$($env:ACGO_WORKER_PORT)/health" -TimeoutSec 5
+if ($status.service -ne "cppkid-acgo") { throw "Unexpected service on the ACGO port." }
+Write-Host "ACGO worker ready on 127.0.0.1:$($env:ACGO_WORKER_PORT)"
+
 if (Test-ProjectPortListening -Port 8080) {
     Write-Host "Backend port 8080 is already listening; skipped starting backend."
 } else {
@@ -49,6 +67,7 @@ if (Test-ProjectPortListening -Port 8080) {
     Write-Host "Backend starting, PID $($backend.Id). Log: backend\backend-run.log"
 }
 
+Remove-Item Env:ACGO_WORKER_TOKEN
 if (Test-ProjectPortListening -Port 5173) {
     Write-Host "Frontend port 5173 is already listening; skipped starting frontend."
 } else {

@@ -1,0 +1,21 @@
+[Unit]
+Description=CppKid ACGO collector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cppkid-acgo
+WorkingDirectory=/opt/cppkid/scripts/acgo
+EnvironmentFile=/opt/cppkid/deploy/acgo.env
+Environment=HOME=/var/lib/cppkid-acgo
+StateDirectory=cppkid-acgo
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/node /opt/cppkid/scripts/acgo/worker.mjs
+Restart=on-failure
+RestartSec=5
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
