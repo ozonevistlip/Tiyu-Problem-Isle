@@ -1,7 +1,31 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { directory, parseData, teamUrl } from './teams.mjs'
+import { directory, openTeam, parseData, teamUrl } from './teams.mjs'
+import { collectionError } from './browser.mjs'
 import { collectRecords } from './records.mjs'
+
+test('expired team session is detected before a redirect or a null tree is processed', async () => {
+  for (const [status, code] of [[200,10001],[200,'10001'],[401,null]]) {
+    const page = {
+      goto: async () => {}, url: () => 'https://www.acgo.cn/',
+      waitForResponse: async () => ({
+        status: () => status, ok: () => status === 200,
+        text: async () => JSON.stringify({code, data:null, message:'private'})
+      })
+    }
+    await assert.rejects(openTeam(page,'123'), error => {
+      const failure = collectionError(error, '访问团队')
+      assert.equal(failure.code, 'LOGIN')
+      assert.doesNotMatch(failure.error, /private|childrenList/)
+      return true
+    })
+  }
+})
+
+test('missing team data and malformed trees do not imply login expiry', () => {
+  assert.throws(() => parseData('{"code":403,"data":null}'), /访问权限/)
+  assert.throws(() => directory({}, '1'), /分组列表格式异常/)
+})
 
 test('team links have a fixed origin and preserve long group IDs', () => {
   assert.throws(() => teamUrl('1/../2'))

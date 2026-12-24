@@ -1,6 +1,6 @@
 import { installPacing, pace, hit, checkStop } from './incremental.mjs'
 import { chromium } from 'playwright-core'
-import { collectionError, openLogin, profile, profileBusy, team } from './browser.mjs'
+import { collectionError, openLogin, profile, profileBusy } from './browser.mjs'
 import { collectPapers } from './papers.mjs'
 import { collectRecords } from './records.mjs'
 
@@ -142,7 +142,7 @@ async function collect() {
     if (check) {
       if (!process.env.ACGO_CHECK_TEAM_ID) throw Error('请设置 ACGO_CHECK_TEAM_ID 为要检查的团队 ID')
       stage = '检查 ACGO 团队登录状态'
-      await page.goto(team, { waitUntil: 'domcontentloaded' })
+      await openTeam(page, process.env.ACGO_CHECK_TEAM_ID)
       await page.locator(groupSelector).first().waitFor({ timeout: 15000 }).catch(async () => {
         throw Error(await accessError(page))
       })
