@@ -455,3 +455,86 @@ CREATE TABLE IF NOT EXISTS acgo_week_start (
     start_day TINYINT NOT NULL CHECK (start_day BETWEEN 1 AND 7),
     FOREIGN KEY (class_id) REFERENCES class_group(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS acgo_paper_snapshot (
+    binding_id BIGINT PRIMARY KEY,
+    payload JSON NULL,
+    captured_at DATETIME NULL,
+    last_error VARCHAR(300) NULL,
+    FOREIGN KEY (binding_id) REFERENCES acgo_class_binding(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS acgo_paper_schedule (
+    binding_id BIGINT PRIMARY KEY,
+    enabled TINYINT NOT NULL,
+    FOREIGN KEY (binding_id) REFERENCES acgo_class_binding(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Closed days only. Personal and exam data are reusable by member; homework never crosses teams.
+CREATE TABLE IF NOT EXISTS acgo_sync_record (
+    source VARCHAR(32) NOT NULL,
+    member_id VARCHAR(24) NOT NULL,
+    record_id VARCHAR(100) COLLATE utf8mb4_bin NOT NULL,
+    record_day DATE NOT NULL,
+    payload JSON NOT NULL,
+    PRIMARY KEY(source,member_id,record_id),
+    KEY idx_sync_day(source,member_id,record_day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS acgo_sync_progress (
+    source VARCHAR(32) NOT NULL,
+    member_id VARCHAR(24) NOT NULL,
+    through_day DATE NOT NULL,
+    PRIMARY KEY(source,member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS acgo_sync_roster (
+    binding_id BIGINT PRIMARY KEY,
+    checked_on DATE NOT NULL,
+    group_name VARCHAR(255) NOT NULL,
+    members JSON NOT NULL,
+    FOREIGN KEY (binding_id) REFERENCES acgo_class_binding(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS acgo_homework_cache (
+    team_id VARCHAR(24) PRIMARY KEY,
+    payload JSON NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS acgo_sync_repair (
+    binding_id BIGINT NOT NULL,
+    target_day DATE NOT NULL,
+    member_id VARCHAR(24) NULL,
+    failures JSON NULL,
+    PRIMARY KEY(binding_id,target_day),
+    FOREIGN KEY (binding_id) REFERENCES acgo_class_binding(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS acgo_sync_control (
+    id TINYINT PRIMARY KEY,
+    paused TINYINT NOT NULL DEFAULT 0,
+    interval_ms INT NOT NULL DEFAULT 2500,
+    member_ms INT NOT NULL DEFAULT 4000,
+    rest_seconds INT NOT NULL DEFAULT 45,
+    resume_at DATETIME NULL,
+    reason VARCHAR(255) NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO acgo_sync_control(id) VALUES(1);
+
+CREATE TABLE IF NOT EXISTS acgo_sync_log (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    scope_key VARCHAR(64) NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    target_day DATE NOT NULL,
+    started_at DATETIME NOT NULL,
+    finished_at DATETIME NULL,
+    state VARCHAR(16) NOT NULL,
+    requests INT NOT NULL DEFAULT 0,
+    pages INT NOT NULL DEFAULT 0,
+    hits INT NOT NULL DEFAULT 0,
+    members INT NOT NULL DEFAULT 0,
+    additions INT NOT NULL DEFAULT 0,
+    message VARCHAR(255) NULL,
+    KEY idx_sync_task(scope_key,kind,target_day,started_at),
+    KEY idx_sync_time(started_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

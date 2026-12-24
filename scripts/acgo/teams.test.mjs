@@ -9,11 +9,7 @@ test('team links have a fixed origin and preserve long group IDs', () => {
   assert.equal(directory(tree, '1').groups[0].id, '1234567890123456789')
 })
 
-test('daily refresh reuses stable historical homework and preserves old personal results', async () => {
-  const prior = { '5': [
-    {id:'1',day:'2025-01-01',time:'10:00:00',question:'7',source:'个人',passed:true},
-    {id:'2',day:'2025-01-02',time:'10:00:00',question:'9',source:'作业',homeworkId:'8',rankId:'2',passed:true}
-  ] }
+test('a cached team source is skipped and only new personal submissions are returned', async () => {
   const page = {
     goto(url) { this.current = url },
     url() { return this.current },
@@ -24,14 +20,14 @@ test('daily refresh reuses stable historical homework and preserves old personal
     }
   }
   const members = [{id:'5'}]
-  await collectRecords(page,'99',members,'1970-01-01','2026-12-17',null,{
-    homework:async()=>new Map([['5',[{hw:'8',homeworkTitle:'本周作业',question:{questionId:9},recordId:'2'}]]]),
-    homeworkAnswers:async()=>{throw Error('unexpected refetch')},
+  let teamCalls = 0
+  const day = '2026-12-16'
+  await collectRecords(page,'99',members,day,day,null,{
+    homework: async () => { teamCalls++; throw Error('unexpected refetch') },
     knowledgeLookup:()=>async()=>{}
-  },{prior})
-  const m = members[0]
-  const hw = m.records.find(r => r.id === '2')
-  assert.equal(hw.homeworkTitle, '本周作业')
-  assert.equal(hw.teamId, '99')
-  assert.deepEqual([m.personal,m.team,m.solved,m.records.length],[2,1,2,3])
+  },{day,progress:{'5':{personal:'2026-12-15',team:day}}})
+  assert.equal(teamCalls,0)
+  assert.equal(members[0].personalFrom,day)
+  assert.equal(members[0].teamFrom,null)
+  assert.deepEqual(members[0].records.map(r=>r.id),['3'])
 })

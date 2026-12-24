@@ -186,37 +186,28 @@ public class LearningController {
         return Result.success(null);
     }
 
-    @GetMapping("/my-classes")
-    public Result<List<Map<String, Object>>> myClasses() {
+    @GetMapping("/my-lessons")
+    public Result<List<Map<String, Object>>> myLessons() {
         UserContext.requireStudent();
         List<Map<String, Object>> result = new ArrayList<>();
+        Set<FolderKey> seen = new HashSet<>();
         for (ClassMember member : memberMapper.selectList(new LambdaQueryWrapper<ClassMember>()
-                .eq(ClassMember::getStudentId, UserContext.userId()))) {
+                .eq(ClassMember::getStudentId, UserContext.userId())
+                .orderByAsc(ClassMember::getClassId))) {
             ClassGroup group = classMapper.selectById(member.getClassId());
             if (group == null || group.getClassTypeId() == null || !Integer.valueOf(1).equals(group.getStatus())) continue;
-            ClassType type = typeMapper.selectById(group.getClassTypeId());
-            if (type == null) continue;
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("classId", group.getId());
-            item.put("className", group.getClassName());
-            item.put("classTypeName", type.getName());
-            result.add(item);
+            if (typeMapper.selectById(group.getClassTypeId()) == null) continue;
+            appendLessons(group, seen, result);
         }
         return Result.success(result);
     }
 
-    @GetMapping("/my-classes/{classId}/lessons")
-    public Result<List<Map<String, Object>>> myLessons(@PathVariable Long classId) {
-        UserContext.requireStudent();
-        requireMembership(classId);
-        ClassGroup group = classMapper.selectById(classId);
-        if (group == null || group.getClassTypeId() == null || !Integer.valueOf(1).equals(group.getStatus())) {
-            throw new BusinessException(ErrorCode.NOT_FOUND);
-        }
-        List<Map<String, Object>> result = new ArrayList<>();
+    private record FolderKey(Long lessonId, String tier) {}
+
+    private void appendLessons(ClassGroup group, Set<FolderKey> seen, List<Map<String, Object>> result) {
         Map<Long, String> assignedTiers = new HashMap<>();
         for (LessonStudentTier assignment : lessonTierMapper.selectList(new LambdaQueryWrapper<LessonStudentTier>()
-                .eq(LessonStudentTier::getClassId, classId)
+                .eq(LessonStudentTier::getClassId, group.getId())
                 .eq(LessonStudentTier::getStudentId, UserContext.userId()))) {
             assignedTiers.put(assignment.getLessonId(), assignment.getTier());
         }
@@ -224,8 +215,9 @@ public class LearningController {
                 .eq(Lesson::getClassTypeId, group.getClassTypeId()).eq(Lesson::getStatus, 1)
                 .orderByAsc(Lesson::getLessonOrder))) {
             String tier = assignedTiers.get(lesson.getId());
+            if (tier == null || tier.isBlank() || !seen.add(new FolderKey(lesson.getId(), tier))) continue;
             List<Map<String, Object>> visible = materialsFor(lesson.getId()).stream()
-                    .filter(m -> tier != null && tier.equals(m.getTier()))
+                    .filter(m -> tier.equals(m.getTier()))
                     .map(m -> {
                         Map<String, Object> entry = new LinkedHashMap<>();
                         entry.put("id", m.getId());
@@ -242,7 +234,6 @@ public class LearningController {
             folder.put("materials", visible);
             result.add(folder);
         }
-        return Result.success(result);
     }
 
     @GetMapping("/videos/{id}")
@@ -289,13 +280,6 @@ public class LearningController {
                 });
         if (!allowed) throw new BusinessException(ErrorCode.FORBIDDEN);
         return material;
-    }
-
-    private ClassMember requireMembership(Long classId) {
-        ClassMember member = memberMapper.selectOne(new LambdaQueryWrapper<ClassMember>()
-                .eq(ClassMember::getClassId, classId).eq(ClassMember::getStudentId, UserContext.userId()));
-        if (member == null) throw new BusinessException(ErrorCode.FORBIDDEN);
-        return member;
     }
 
     private ClassType requireType(Long id) {

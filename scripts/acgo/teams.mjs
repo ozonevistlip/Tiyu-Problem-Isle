@@ -1,3 +1,5 @@
+import { pace } from './incremental.mjs'
+
 export function teamUrl(id) {
   if (!/^[1-9]\d{0,23}$/.test(id)) throw Error('无效团队 ID')
   return 'https://www.acgo.cn/team/' + id + '/members'
@@ -23,6 +25,7 @@ export function directory(tree, teamId) {
 
 export async function openTeam(page, id) {
   const url = teamUrl(id)
+  await pace(page)
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() !== 'OPTIONS' &&
       new URL(r.url()).pathname.endsWith('/api/team/' + id + '/group/tree')),

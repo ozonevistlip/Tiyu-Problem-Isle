@@ -1,6 +1,7 @@
 package com.example.oj.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.example.oj.common.BusinessException;
 import com.example.oj.common.ErrorCode;
 import com.example.oj.common.Result;
@@ -25,12 +26,17 @@ import com.example.oj.vo.UserVO;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import org.springframework.dao.DuplicateKeyException;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 
 @RestController
 @RequiredArgsConstructor
@@ -64,6 +70,46 @@ public class TeacherStudentController {
                 .role("student").createdBy(UserContext.userId()).status(1).build();
         userMapper.insert(student);
         return Result.success(AuthServiceImpl.toUserVO(student));
+    }
+
+    public record BatchStudent(
+            @NotBlank @Size(min = 3, max = 30) @Pattern(regexp = "[^\\p{Cntrl}]+") String username,
+            @NotNull @Pattern(regexp = "[0-9]{8}") String password,
+            @Size(max = 64) String realName,
+            @Size(max = 64) String nickname) {}
+
+    public record BatchRequest(@NotNull @Size(min = 1, max = 200) List<@NotNull @Valid BatchStudent> students) {}
+
+    @PostMapping("/batch")
+    @Transactional
+    public Result<Void> createBatch(@Valid @RequestBody BatchRequest request) {
+        UserContext.requireTeacher();
+        var names = new HashSet<String>();
+        for (BatchStudent item : request.students()) {
+            String name = item.username().trim();
+            if (name.length() < 3 || !names.add(name.toLowerCase(Locale.ROOT))) {
+                throw new BusinessException(ErrorCode.PARAM_ERROR, "账号过短或重复：" + name);
+            }
+        }
+        var taken = userMapper.selectList(new QueryWrapper<User>()
+                .select("username")
+                .in("username", request.students().stream().map(s -> s.username().trim()).toList()));
+        if (!taken.isEmpty()) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "账号已存在：" +
+                    String.join("、", taken.stream().map(User::getUsername).limit(5).toList()) + "，本批未创建");
+        }
+        for (BatchStudent item : request.students()) {
+            User student = User.builder().username(item.username().trim())
+                    .passwordHash(PasswordUtils.hash(item.password()))
+                    .realName(item.realName()).nickname(item.nickname())
+                    .role("student").createdBy(UserContext.userId()).status(1).build();
+            try {
+                userMapper.insert(student);
+            } catch (DuplicateKeyException ex) {
+                throw new BusinessException(ErrorCode.PARAM_ERROR, "账号冲突：" + student.getUsername() + "，本批未创建");
+            }
+        }
+        return Result.success(null);
     }
 
     @PutMapping("/{id}")
@@ -142,9 +188,10 @@ public class TeacherStudentController {
 
     @GetMapping("/classes/{classId}/lesson-tiers")
     public Result<List<LessonStudentTier>> tiers(@PathVariable Long classId) {
-        UserContext.requireTeacher();
+        boolean admin = "SUPER_ADMIN".equals(UserContext.role());
+        if (!admin) UserContext.requireTeacher();
         ClassGroup group = classMapper.selectById(classId);
-        if (group == null || !UserContext.userId().equals(group.getTeacherId())) {
+        if (group == null || (!admin && !UserContext.userId().equals(group.getTeacherId()))) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         return Result.success(lessonTierMapper.selectList(new LambdaQueryWrapper<LessonStudentTier>()

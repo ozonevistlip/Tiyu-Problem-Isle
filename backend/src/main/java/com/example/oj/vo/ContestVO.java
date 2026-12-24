@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public class ContestVO {
     private Long id;
     private Long teacherId;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private Long classId;
     private String title;
     private String description;

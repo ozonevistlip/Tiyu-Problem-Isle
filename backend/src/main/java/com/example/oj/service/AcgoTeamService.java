@@ -178,7 +178,7 @@ public class AcgoTeamService {
     }
 
     public int weekday(long id) {
-        ownClass(id);
+        if (!"SUPER_ADMIN".equals(UserContext.role())) ownClass(id);
         return db.query("SELECT start_day FROM acgo_week_start WHERE class_id=?",
                 (r,i) -> r.getInt(1), id).stream().findFirst().orElse(1);
     }

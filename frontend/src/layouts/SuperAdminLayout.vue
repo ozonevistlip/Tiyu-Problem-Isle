@@ -8,10 +8,12 @@
           <small>CppKid 系统控制台</small>
         </div>
       </div>
-      <el-menu router :default-active="$route.path">
+      <el-menu router :default-active="menuPath">
         <el-menu-item index="/super-admin"><el-icon><Odometer /></el-icon><span>运行总览</span></el-menu-item>
+        <el-menu-item index="/super-admin/classes"><el-icon><School /></el-icon><span>班级管理</span></el-menu-item>
         <el-menu-item index="/super-admin/users"><el-icon><UserFilled /></el-icon><span>用户管理</span></el-menu-item>
         <el-menu-item index="/super-admin/acgo"><el-icon><DataAnalysis /></el-icon><span>ACGO 团队管理</span></el-menu-item>
+        <el-menu-item index="/super-admin/acgo-sync"><el-icon><Odometer /></el-icon><span>ACGO 采集监控</span></el-menu-item>
         <el-menu-item index="/super-admin/learning"><el-icon><School /></el-icon><span>班级类型与课后内容</span></el-menu-item>
         <el-menu-item index="/super-admin/exam-videos"><el-icon><VideoPlay /></el-icon><span>赛考视频解析</span></el-menu-item>
         <el-menu-item index="/super-admin/pets"><el-icon><Opportunity /></el-icon><span>宠物管理</span></el-menu-item>
@@ -60,11 +62,14 @@ import { useUserStore } from '@/stores/user'
 const user = useUserStore()
 const route = useRoute()
 const router = useRouter()
+const menuPath = computed(() => route.path.startsWith('/super-admin/classes/') ? '/super-admin/classes' : route.path)
 const title = computed(() => ({
+  '/super-admin/classes': '班级管理',
+  '/super-admin/acgo-sync': 'ACGO 采集监控',
   '/super-admin/acgo': 'ACGO 团队管理',
   '/super-admin/exam-videos': '赛考视频解析', '/super-admin': '运行总览', '/super-admin/users': '用户管理', '/super-admin/learning': '班级类型与课后内容', '/super-admin/pets': '宠物管理', '/super-admin/online': '在线用户',
   '/super-admin/announcements': '全站公告', '/super-admin/settings': '网站设置'
-}[route.path] || '超级管理中心'))
+}[menuPath.value] || '超级管理中心'))
 
 async function logout() {
   await user.logout()

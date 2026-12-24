@@ -32,6 +32,7 @@ export function profileBusy(directory = profile) {
 }
 
 export function collectionError(error, stage) {
+  if (error.code === 'RATE') return { error: error.message, code: error.code, retrySeconds: error.retrySeconds }
   const text = error.message || ''
   const network = text.match(/net::(ERR_[A-Z_]+)/)?.[1]
   let message

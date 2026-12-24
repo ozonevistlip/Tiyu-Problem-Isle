@@ -51,13 +51,14 @@ class AcgoHistoryServiceTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "ACGO_TEST_MYSQL_USER", matches = ".+")
     void streamTeamThenRefreshOneMember() throws Exception {
-        var source = new SingleConnectionDataSource("jdbc:mysql://localhost:3306/cppkid_oj",
+        String port = System.getenv().getOrDefault("ACGO_TEST_MYSQL_PORT", "3306");
+        var source = new SingleConnectionDataSource("jdbc:mysql://localhost:" + port + "/cppkid_oj",
                 System.getenv("ACGO_TEST_MYSQL_USER"), System.getenv("MYSQL_PWD"), true);
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         var body = new AtomicReference<String>();
         try {
             var db = new JdbcTemplate(source);
-            for (String table : new String[]{"acgo_history_job", "acgo_pass_member", "acgo_teacher_team", "acgo_question"}) {
+            for (String table : new String[]{"acgo_sync_record","acgo_sync_progress","acgo_sync_log","acgo_sync_roster","acgo_homework_cache","acgo_history_job", "acgo_pass_member", "acgo_teacher_team", "acgo_question"}) {
                 db.execute("CREATE TEMPORARY TABLE tmp_" + table + " LIKE " + table);
                 db.execute("CREATE TEMPORARY TABLE " + table + " LIKE tmp_" + table);
             }
@@ -68,7 +69,7 @@ class AcgoHistoryServiceTest {
                 try (var stream = exchange.getResponseBody()) { stream.write(data); }
             });
             server.start();
-            var history = new AcgoHistoryService(db, new ObjectMapper());
+            var history = new AcgoHistoryService(db, new ObjectMapper(), new AcgoSyncService(db,new ObjectMapper()));
             ReflectionTestUtils.setField(history, "port", server.getAddress().getPort());
             ReflectionTestUtils.setField(history, "token", "test-only");
             var controller = new AcgoHistoryController(mock(AcgoPracticeService.class), history);

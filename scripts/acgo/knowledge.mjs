@@ -1,4 +1,4 @@
-import { setTimeout as delay } from 'node:timers/promises'
+import { pace, hit, checkStop } from './incremental.mjs'
 
 export function tags(value) {
   if (!Array.isArray(value)) return []
@@ -23,15 +23,16 @@ export function knowledgeLookup(page, shared = {}) {
   return async records => {
     for (const r of records) if (r.tags.length && !r.cached) cache.set(r.question, r.tags)
     for (const r of records) {
+      if (cache.has(r.question)) hit(page)
       if (!cache.has(r.question) && r.name) {
-        await delay(400)
+        await pace(page)
         try {
           await page.goto('https://www.acgo.cn/problemset?pageSize=100&s=' +
             encodeURIComponent(r.code || r.name), { waitUntil: 'domcontentloaded' })
           const raw = await page.locator('script#__NEXT_DATA__').textContent({ timeout: 4000 })
           const { list, total } = JSON.parse(raw.replace(/("questionId"\s*:\s*)(\d{16,})/g, '$1"$2"')).props.pageProps.listData
           cache.set(r.question, tags(matchQuestion(r, list, total)?.knowledge))
-        } catch { cache.set(r.question, []) }
+        } catch { checkStop(page); cache.set(r.question, []) }
       }
       const found = cache.get(r.question)
       r.cached = found === shared[r.question] || !found?.length

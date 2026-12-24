@@ -18,7 +18,7 @@ import static org.mockito.Mockito.*;
 class AcgoPracticeServiceTest {
     private final ClassGroupMapper classes = mock(ClassGroupMapper.class);
     private final JdbcTemplate db = mock(JdbcTemplate.class);
-    private final AcgoPracticeService service = new AcgoPracticeService(classes, db, new ObjectMapper(), mock(AcgoHistoryService.class));
+    private final AcgoPracticeService service = new AcgoPracticeService(classes, db, new ObjectMapper(), mock(AcgoHistoryService.class), mock(AcgoSyncService.class));
 
     private void teacherWithClass(long teacherId, String name) {
         UserContext.set(new LoginUser(teacherId, "teacher", "test"));
@@ -30,6 +30,19 @@ class AcgoPracticeServiceTest {
     void cleanup() {
         UserContext.clear();
         service.close();
+    }
+
+    @Test
+    void adminCanReadClassButCannotStartCollection() {
+        teacherWithClass(7L, "A");
+        UserContext.set(new LoginUser(99L, "SUPER_ADMIN", "admin"));
+        assertFalse(service.report(1L, null).enabled());
+        assertThrows(BusinessException.class, () -> service.toggle(1L, true));
+        assertThrows(BusinessException.class, () -> service.refresh(1L, LocalDate.now().minusDays(1)));
+        var history = mock(AcgoHistoryService.class);
+        var api = new AcgoHistoryController(service, history);
+        assertThrows(BusinessException.class, () -> api.submit(1L, null, new AcgoHistoryController.Request("all")));
+        verifyNoInteractions(history);
     }
 
     @Test
@@ -68,8 +81,8 @@ class AcgoPracticeServiceTest {
     @Test
     void retryOnlyTransientAndPartialFailuresTwice() {
         var now = java.time.LocalDateTime.of(2026, 12, 16, 0, 0);
-        assertEquals(now.plusMinutes(5), AcgoPracticeService.retryAt("FAILED", 1, now));
-        assertEquals(now.plusMinutes(15), AcgoPracticeService.retryAt("PARTIAL", 2, now));
+        assertEquals(now.plusMinutes(15), AcgoPracticeService.retryAt("FAILED", 1, now));
+        assertEquals(now.plusMinutes(60), AcgoPracticeService.retryAt("PARTIAL", 2, now));
         assertNull(AcgoPracticeService.retryAt("FAILED", 3, now));
         for (String state : new String[]{"LOGIN", "CONFIG", "SUCCESS"}) {
             assertNull(AcgoPracticeService.retryAt(state, 1, now));

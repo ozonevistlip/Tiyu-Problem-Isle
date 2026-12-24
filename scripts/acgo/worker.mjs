@@ -26,7 +26,7 @@ function run(suffix, day, signal, history, input) {
     child.on('error', reject)
     child.on('close', code => {
       signal.removeEventListener('abort', stop)
-      if (result?.error || (code === 0 && (history ? result?.done : (result?.groups || result?.batch)))) resolve(result)
+      if (result?.error || (code === 0 && (history ? result?.done : (result?.groups || result?.batch || result?.papers)))) resolve(result)
       else reject(Error('collector ended'))
     })
   })
@@ -47,9 +47,10 @@ export function createWorker(token, collect = run) {
     if (header.length !== auth.length || !timingSafeEqual(auth, header)) return send(401, {})
     const match = /^\/collect\/([1-9]\d{0,23}~\d{1,24}(?:,\d{1,24})*)\/(\d{4}-\d{2}-\d{2})$/.exec(req.url)
     const year = /^\/history\/([1-9]\d{0,23}~(?:all|\d{1,24}))\/(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})\/(all|roster|[1-9]\d{0,23})$/.exec(req.url)
+    const papers = /^\/papers\/([1-9]\d{0,23}~\d{1,24})$/.exec(req.url)
     const inspect = /^\/inspect\/([1-9]\d{0,23})$/.exec(req.url)
-    if (req.method !== 'POST' || !(year || match || inspect)) return send(400, {})
-    const [, suffix, day] = year || match || ['', inspect[1] + '~inspect', 'inspect']
+    if (req.method !== 'POST' || !(year || match || inspect || papers)) return send(400, {})
+    const [, suffix, day] = year || match || (papers ? ['', papers[1], 'papers'] : ['', inspect[1] + '~inspect', 'inspect'])
     if (busy) return send(409, { error: '采集服务忙，请稍后再试' })
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 240 * 60 * 1000)

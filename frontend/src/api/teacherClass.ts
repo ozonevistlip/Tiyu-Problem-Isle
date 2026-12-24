@@ -23,9 +23,8 @@ export function deleteClassApi(classId: number) {
   return request.delete<void, void>(`/teacher/classes/${classId}`)
 }
 
-export function addStudentApi(classId: number, studentKeyword: string) {
-  const keyword = studentKeyword.trim()
-  const data = /^\d+$/.test(keyword) ? { studentId: Number(keyword) } : { username: keyword }
+export function addStudentApi(classId: number, studentId: number) {
+  const data = { studentId }
   return request.post<void, void>(`/teacher/classes/${classId}/students`, data)
 }
 

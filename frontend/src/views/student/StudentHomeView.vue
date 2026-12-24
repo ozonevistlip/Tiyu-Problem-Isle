@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <PageHeader title="学生首页" subtitle="查看自己的班级比赛和最近练习状态" />
+    <PageHeader title="学生首页" subtitle="查看我的比赛和最近练习状态" />
     <div class="metric-grid">
       <div class="metric"><span class="muted">我的比赛</span><strong>{{ contests.length }}</strong></div>
       <div class="metric"><span class="muted">进行中</span><strong>{{ runningCount }}</strong></div>

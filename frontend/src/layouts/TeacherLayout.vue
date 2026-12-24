@@ -13,7 +13,7 @@
           <el-icon :size="20"><Expand v-if="isCollapsed" /><Fold v-else /></el-icon>
         </el-button>
       </div>
-      <el-menu router :default-active="$route.path" :collapse="isCollapsed" :collapse-transition="false">
+      <el-menu router :default-active="$route.path.startsWith('/teacher/classes/') ? '/teacher/classes' : $route.path" :collapse="isCollapsed" :collapse-transition="false">
         <el-menu-item index="/teacher">
           <el-icon><HomeFilled /></el-icon>
           <template #title>首页</template>
@@ -21,9 +21,6 @@
         <el-menu-item index="/teacher/classes">
           <el-icon><School /></el-icon>
           <template #title>班级管理</template>
-        </el-menu-item>
-        <el-menu-item index="/teacher/students">
-          <el-icon><UserFilled /></el-icon><template #title>学生账号</template>
         </el-menu-item>
         <el-menu-item index="/teacher/problems">
           <el-icon><Collection /></el-icon>

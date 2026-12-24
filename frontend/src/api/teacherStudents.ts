@@ -6,6 +6,9 @@ export interface StudentPayload { username: string; password?: string; realName?
 export interface LessonTier { classId: number; lessonId: number; studentId: number; tier: Tier }
 export const listTeacherStudentsApi = () => request.get<UserInfo[], UserInfo[]>('/teacher/students')
 export const createTeacherStudentApi = (data: StudentPayload) => request.post<UserInfo, UserInfo>('/teacher/students', data)
+export type BatchStudent = StudentPayload & { password: string }
+export const createStudentBatchApi = (students: BatchStudent[]) =>
+  request.post<void, void>('/teacher/students/batch', { students }, { timeout: 60000 })
 export const updateTeacherStudentApi = (id: number, data: Omit<StudentPayload, 'password'>) => request.put<UserInfo, UserInfo>(`/teacher/students/${id}`, data)
 export const resetTeacherStudentPasswordApi = (id: number, password: string) => request.put<void, void>(`/teacher/students/${id}/password`, { password })
 export const deleteTeacherStudentApi = (id: number) => request.delete<void, void>(`/teacher/students/${id}`)

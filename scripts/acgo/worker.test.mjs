@@ -28,6 +28,10 @@ test('worker authenticates local requests, preserves suffix, and serializes Chro
   assert.equal((await fetch(url + path, options)).status, 409)
   release()
   assert.deepEqual(await (await result).json(), { name: '分组 123~66', day: '2026-12-15', members: [] })
+  assert.equal((await fetch(url + '/papers/123~66', { method: 'POST' })).status, 401)
+  assert.equal((await fetch(url + '/papers/123~all', options)).status, 400)
+  assert.deepEqual(await (await fetch(url + '/papers/123~66', options)).json(),
+    { name: '分组 123~66', day: 'papers', members: [] })
 })
 
 test('history endpoint streams roster and selected members, preserving long IDs', async t => {

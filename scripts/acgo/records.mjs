@@ -1,6 +1,6 @@
 import { homework, homeworkAnswers } from './homework.mjs'
 import { tags, knowledgeLookup } from './knowledge.mjs'
-import { setTimeout as delay } from 'node:timers/promises'
+import { pace, hit, checkStop, startDay } from './incremental.mjs'
 
 const origin = 'https://www.acgo.cn'
 const size = 20
@@ -14,7 +14,7 @@ function key(value) {
 
 // Only consume the response loaded by the visible page. Keep long numeric IDs lossless.
 async function readPage(page, url, path, index) {
-  await delay(650)
+  await pace(page)
   const exercise = url.startsWith('/person/')
   const [response] = await Promise.all([
     page.waitForResponse(r => new URL(r.url()).pathname.endsWith(path) && r.request().method() !== 'OPTIONS'),
@@ -118,50 +118,54 @@ export async function collectRecords(page, teamId, members, day, through = day, 
     end: Date.parse(through + 'T00:00:00+08:00') / 1000 + 86400
   }
   if (!(range.end > range.start && day >= '1970-01-01')) throw Error('统计日期范围无效')
-  const tasks = await sources.homework(page, teamId, members).catch(() => null)
+  const plan = cache.day ? cache : null
+  const from = (member, source) => plan ? startDay(plan, member.id, source) : day
+  const teamMembers = members.filter(m => from(m, 'team'))
+  const tasks = teamMembers.length
+    ? await sources.homework(page, teamId, teamMembers, cache).catch(() => { checkStop(page); return null })
+    : new Map()
   const enrich = sources.knowledgeLookup(page, cache.tags)
   let missing = 0
+  const midnight = d => Date.parse(d + 'T00:00:00+08:00') / 1000
   for (const member of members) {
-    const prior = cache.prior?.[member.id]
-    // Re-read three days to absorb late results. New members and periodic full scans have no prior.
-    const cutoff = prior ? Math.max(range.start, range.end - 4 * 86400) : range.start
-    const boundary = new Date(cutoff * 1000 + 8 * 3600000).toISOString().slice(0, 10)
-    const personal = (prior || []).filter(r => r.day < boundary && r.source !== '作业')
-      .map(r => ({ ...r, cached: true }))
+    const personalFrom = from(member, 'personal'), teamFrom = from(member, 'team')
+    if (!personalFrom) hit(page)
+    if (!teamFrom) hit(page)
+    if (personalFrom || teamFrom) await pace(page, 'member')
+    const personal = []
     const url = '/person/' + key(member.id) + '/exercise?status=0'
-    const complete = await inRange(page, { ...range, start: cutoff }, url, '/question-answer-record/page', row => {
+    const complete = !personalFrom || await inRange(page, { ...range, start: midnight(personalFrom) }, url, '/question-answer-record/page', row => {
       if (row.userId != null && key(row.userId) !== member.id) throw Error('ACGO 个人记录不匹配')
       if (Number(row.status) === 1) personal.push(record(row, row))
-    }).then(() => true, () => false)
+    }).then(() => true, () => { checkStop(page); return false })
     const accepted = new Map()
-    let teamComplete = !!tasks
-    for (const task of tasks?.get(member.id) ?? []) {
+    let teamComplete = !teamFrom || !!tasks
+    for (const task of teamFrom ? tasks?.get(member.id) ?? [] : []) {
       try {
-        const saved = prior?.filter(r => r.homeworkId === task.hw && r.question === String(task.question.questionId))
-        if (saved?.length && saved.every(r => r.rankId === task.recordId && r.day < boundary)) {
-          for (const r of saved) accepted.set(r.id, {
-            ...r, teamId, homeworkTitle: task.homeworkTitle || r.homeworkTitle, cached: true
-          })
+        if (task.stable && task.previousCheck && teamFrom >= task.previousCheck && teamFrom !== '1970-01-01') {
+          hit(page)
           continue
         }
         const answers = await sources.homeworkAnswers(page, teamId, member.id, task)
         for (const row of answers) {
           const time = Number(row.createdAt)
           if (!Number.isInteger(time) || time < 1e9 || time > 1e10) throw Error('无效作业提交时间')
-          if (Number(row.status) !== 1 || time < range.start || time >= range.end) continue
+          if (Number(row.status) !== 1 || time < midnight(teamFrom) || time >= range.end) continue
           const item = record(row, task.question)
           accepted.set(item.id, {
             ...item, teamId, homeworkId: task.hw, homeworkTitle: task.homeworkTitle, rankId: task.recordId
           })
         }
-      } catch { teamComplete = false }
+      } catch { checkStop(page); teamComplete = false }
     }
     if (!complete && !teamComplete) missing++
     const summary = summarize(complete ? personal : null, [...accepted.values()])
     if (!teamComplete) summary.team = null
+    if (plan) Object.assign(summary, { personalFrom, teamFrom })
     await enrich(summary.records)
+    checkStop(page)
     if (onMember) await onMember({ id: member.id, ...summary })
     else Object.assign(member, summary)
   }
-  if (missing === members.length) throw Error('个人及团队记录均未读到，请检查 ACGO 登录、权限和页面格式')
+  if (!plan && missing === members.length) throw Error('个人及团队记录均未读到，请检查 ACGO 登录、权限和页面格式')
 }

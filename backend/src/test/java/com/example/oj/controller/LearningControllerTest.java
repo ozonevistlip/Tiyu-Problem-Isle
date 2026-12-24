@@ -69,7 +69,8 @@ class LearningControllerTest {
         LessonMaterial basic = material(30L, "BASIC");
         LessonMaterial growth = material(31L, "GROWTH");
         LessonMaterial challenge = material(32L, "CHALLENGE");
-        when(members.selectOne(any(LambdaQueryWrapper.class))).thenReturn(member);
+        when(members.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(member, member));
+        when(types.selectById(4L)).thenReturn(new com.example.oj.entity.ClassType());
         when(classes.selectById(10L)).thenReturn(group);
         LessonStudentTier secondChoice = assignment("CHALLENGE");
         secondChoice.setLessonId(21L);
@@ -78,14 +79,14 @@ class LearningControllerTest {
         when(materials.selectList(any(LambdaQueryWrapper.class)))
                 .thenReturn(List.of(basic, growth), List.of(basic, challenge), List.of(basic, growth));
 
-        var folders = controller.myLessons(10L).getData();
-        assertEquals(3, folders.size());
+        var folders = controller.myLessons().getData();
+        assertEquals(java.util.Set.of("id", "title", "lessonOrder", "tier", "materials"), folders.get(0).keySet());
+        assertEquals(2, folders.size());
         assertEquals("GROWTH", folders.get(0).get("tier"));
         assertEquals(31L, ((java.util.Map<?, ?>) ((List<?>) folders.get(0).get("materials")).get(0)).get("id"));
         assertEquals("CHALLENGE", folders.get(1).get("tier"));
         assertEquals(32L, ((java.util.Map<?, ?>) ((List<?>) folders.get(1).get("materials")).get(0)).get("id"));
-        assertEquals(null, folders.get(2).get("tier"));
-        assertEquals(0, ((List<?>) folders.get(2).get("materials")).size());
+        assertEquals(List.of(20L, 21L), folders.stream().map(folder -> folder.get("id")).toList());
     }
 
     @Test

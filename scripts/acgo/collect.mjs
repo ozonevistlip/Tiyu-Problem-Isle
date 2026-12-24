@@ -1,5 +1,7 @@
+import { installPacing, pace, hit, checkStop } from './incremental.mjs'
 import { chromium } from 'playwright-core'
 import { collectionError, openLogin, profile, profileBusy, team } from './browser.mjs'
+import { collectPapers } from './papers.mjs'
 import { collectRecords } from './records.mjs'
 
 import { openTeam, parseData } from './teams.mjs'
@@ -16,6 +18,7 @@ const check = suffix === '--check'
 const groupSelector = '[class*="MemberNode_title__"]'
 const memberSelector = '[class*="members_tableBody__"]'
 const pageSize = 10
+let stats
 let stage = '启动采集专用 Chrome'
 
 async function accessError(page) {
@@ -29,7 +32,11 @@ async function accessError(page) {
   return 'ACGO 成员页未显示分组，请检查页面加载情况或分组列表是否有变化'
 }
 
-async function groupMembers(page, groupId) {
+async function groupMembers(page, groupId, cache) {
+  if (cache?.rosters?.[groupId]) {
+    hit(page)
+    return cache.rosters[groupId]
+  }
   stage = '访问 ACGO 团队成员页'
   const info = await openTeam(page, teamId)
   stage = '读取 ACGO 分组'
@@ -65,8 +72,10 @@ async function groupMembers(page, groupId) {
   if (!fullTeam && total) {
     // Validate the returned IDs even when two teams use the same display name.
     if (alreadySelected) {
+      await pace(page)
       await Promise.all([waitList(), page.locator('[class*="MemberTree_headTitle__"]').click()])
     }
+    await pace(page)
     ;[response] = await Promise.all([waitList(), group.click()])
   } else if (!alreadySelected) await group.click()
   const members = new Map()
@@ -74,6 +83,7 @@ async function groupMembers(page, groupId) {
   for (let offset = 0; offset < total; offset += pageSize) {
     stage = '读取分组成员第 ' + (offset / pageSize + 1) + ' 页'
     if (offset) {
+      await pace(page)
       const pager = page.locator('[class*="members_pagination__"]')
       const next = pager.getByText(String(offset / pageSize + 1), { exact: true }).first()
       if (fullTeam) await next.click()
@@ -116,7 +126,8 @@ async function collect() {
       || !(Date.parse(through) >= Date.parse(day)) || new Date(through).toISOString().slice(0, 10) !== through)) {
     throw Error('历史抓取参数无效')
   }
-  if (!login && !check && !inspect && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) ||
+  const papers = day === 'papers' && /^\d+$/.test(selection)
+  if (!login && !check && !inspect && !papers && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day)) ||
       new Date(day).toISOString().slice(0, 10) !== day)) throw Error('请输入统计日期 YYYY-MM-DD')
   if (profileBusy()) throw Object.assign(Error('Chrome profile busy'), { code: 'EBUSY' })
   const browser = await chromium.launchPersistentContext(profile, {
@@ -143,50 +154,60 @@ async function collect() {
       return
     }
     const cache = JSON.parse(readFileSync(0, 'utf8') || '{}')
+    stats = installPacing(page, cache.settings)
+    await browser.route('**/*', route => ['image','media','font'].includes(route.request().resourceType())
+      ? route.abort() : route.continue())
+    if (papers) {
+      const group = await groupMembers(page, selection, cache)
+      if (cache.member && !group.members.some(m => m.id === cache.member)) throw Error('所选学生已不在当前分组')
+      stage = '查询 ACGO 学生做卷情况'
+      const result = await collectPapers(page, group.members, cache)
+      checkStop(page)
+      console.log(JSON.stringify({ ...result, roster: group.members, groupName: group.name, stats }))
+      return
+    }
     if (history) {
       const group = await groupMembers(page, selection)
       const selected = target === 'all' ? group.members : group.members.filter(m => m.id === target)
-      console.log(JSON.stringify({ roster: group.members }))
+      console.log(JSON.stringify({ roster: group.members, name: group.name }))
       if (target !== 'roster') {
         if (!selected.length) throw Error('当前成员列表中没有要抓取的账号，请刷新名单')
         await collectRecords(page, teamId, selected, day, through, member => {
-          console.log(JSON.stringify({ member }))
+          console.log(JSON.stringify({ member: { ...member, fullScan: true } }))
         }, undefined, cache)
       }
-      console.log(JSON.stringify({ done: true }))
+      console.log(JSON.stringify({ done: true, stats }))
       return
     }
-    // One full reconciliation supplies both the archive and the requested daily view.
-    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
+    if (cache.day !== day) throw Error('请同步升级 ACGO 采集服务与后端')
     const batch = []
     const unique = new Map()
     for (const groupId of selection.split(',')) {
       try {
-        const group = await groupMembers(page, groupId)
+        const group = await groupMembers(page, groupId, cache)
+        if (cache.member && !group.members.some(m => m.id === cache.member)) throw Error('所选学生已不在当前分组')
         batch.push(group)
         for (const m of group.members) unique.set(m.id, m)
       } catch (error) {
+        checkStop(page)
+        if (/登录已失效/.test(error.message)) throw error
         batch.push({ groupId, ...collectionError(error, stage) })
       }
     }
     const archive = new Map()
-    await collectRecords(page, teamId, [...unique.values()], '1970-01-01', today, member => {
+    await collectRecords(page, teamId, [...unique.values()], day, day, member => {
       archive.set(member.id, member)
     }, undefined, cache)
+    checkStop(page)
     for (const group of batch) {
       if (group.error) continue
-      group.through = today
-      group.archive = group.members.map(m => archive.get(m.id))
-      for (const m of group.members) {
-        const member = archive.get(m.id)
-        const records = member.records.filter(r => r.day === day)
-        const personal = member.personal == null ? null : records.filter(r => r.source !== '作业').length
-        const team = member.team == null ? null : records.filter(r => r.source !== '个人').length
-        const solved = new Set(records.map(r => r.question)).size
-        Object.assign(m, { version: 2, personal, team, records, tried: solved, solved })
-      }
+      group.through = day
+      group.delta = group.members.map(m => archive.get(m.id))
     }
-    console.log(JSON.stringify({ batch }))
+    console.log(JSON.stringify({ batch, stats, homework: cache.homework }))
+  } catch (error) {
+    for (const current of browser.pages()) checkStop(current)
+    throw error
   } finally {
     await browser.close()
   }
@@ -197,6 +218,6 @@ collect().catch(error => {
     const failure = error.message.match(/net::ERR_[A-Z_]+|ProcessSingleton|SingletonLock|profile in use|user data directory is already in use|Executable doesn't exist|spawn [\w.]+ E\w+|browserType\.launchPersistentContext|page\.goto|page\.locator|Target page, context or browser has been closed/gi)
     if (failure) console.error([...new Set(failure)].join(' '))
   }
-  console.log(JSON.stringify(collectionError(error, stage)))
+  console.log(JSON.stringify({ ...collectionError(error, stage), stats }))
   process.exitCode = 1
 })

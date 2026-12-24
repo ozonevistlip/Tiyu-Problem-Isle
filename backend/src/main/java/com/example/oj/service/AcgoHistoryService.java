@@ -31,6 +31,7 @@ public class AcgoHistoryService {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     private final JdbcTemplate db;
     private final ObjectMapper json;
+    private final AcgoSyncService sync;
     private final HttpClient worker = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
     @Value("${ACGO_WORKER_PORT:18766}")
@@ -179,11 +180,12 @@ public class AcgoHistoryService {
         if (tasks.isEmpty()) return false;
         Task task = tasks.get(0);
         if (db.update("UPDATE acgo_history_job SET state='RUNNING' WHERE scope_key=? AND state='QUEUED'", task.key()) == 0) return true;
+        long logId = sync.begin(task.key(),"history",task.period().through());
         try {
             if (!active(task.key())) {
                 finish(task, "FAILED", "班级已停用或分组已变化");
             } else {
-                collect(task);
+                collect(task, logId);
             }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -191,6 +193,11 @@ public class AcgoHistoryService {
         } catch (Exception ex) {
             log.warn("ACGO history failed: {}", ex.getClass().getSimpleName());
             finish(task, "FAILED", "通过记录采集中断，已保留完成的成员。请检查采集服务后重试");
+        } finally {
+            db.update("""
+                    UPDATE acgo_sync_log l JOIN acgo_history_job h ON l.scope_key=h.scope_key
+                    SET l.finished_at=?,l.state=h.state,l.message=h.message WHERE l.id=?
+                    """, LocalDateTime.now(ZONE),logId);
         }
         return true;
     }
@@ -216,33 +223,20 @@ public class AcgoHistoryService {
                 " AND CONCAT(t.class_id,'-',t.suffix)=?", String.class, key);
     }
 
-    String cache(List<String> keys, LocalDate day) {
-        var cache = json.createObjectNode();
-        var tags = cache.putObject("tags");
-        db.query("SELECT question_id,tags FROM acgo_question WHERE updated_at>NOW()-INTERVAL 30 DAY", r -> {
-            tags.set(r.getString(1), parse(r.getString(2)));
-        });
-        if (day != null && day.equals(LocalDate.now(ZONE).minusDays(1)) && day.getDayOfWeek().getValue() != 7) {
-            var prior = cache.putObject("prior");
-            for (String key : keys) db.query("""
-                    SELECT member_id,records FROM acgo_pass_member WHERE scope_key=? AND until_day>=?
-                    AND personal IS NOT NULL AND team IS NOT NULL
-                    """, r -> { prior.set(r.getString(1), parse(r.getString(2))); },key,day.minusDays(2));
-        }
-        return cache.toString();
-    }
-
     private void finish(Task task, String state, String message) {
         db.update("UPDATE acgo_history_job SET state=?,message=?,finished_at=? WHERE scope_key=?",
                 state, message, LocalDateTime.now(ZONE), task.key());
     }
 
-    private void collect(Task task) throws IOException, InterruptedException {
+    private void collect(Task task, long logId) throws IOException, InterruptedException {
         String scope = workerScope(task.key());
+        String team = scope.split("~")[0];
+        var plan = sync.plan(team,task.period().through(),false,true,List.of());
+        plan.remove(List.of("day","progress","homework"));
         String path = "/history/" + scope + "/" + task.period().from() + "/" + task.period().through() + "/" + task.target();
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofMinutes(241)).header("Authorization", "Bearer " + token)
-                .POST(HttpRequest.BodyPublishers.ofString(cache(List.of(), null))).build();
+                .POST(HttpRequest.BodyPublishers.ofString(plan.toString())).build();
         var response = worker.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (var reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
             if (response.statusCode() != 200) {
@@ -256,6 +250,7 @@ public class AcgoHistoryService {
             while ((line = reader.readLine()) != null) {
                 JsonNode event = json.readTree(line);
                 if (event.has("error")) {
+                    sync.checkFailure(event);
                     finish(task, "FAILED", event.get("error").asText());
                     return;
                 }
@@ -272,14 +267,20 @@ public class AcgoHistoryService {
                     if (!task.target().equals("all")) remaining.removeIf(id -> !task.target().equals(id));
                     db.update("UPDATE acgo_history_job SET roster=?,total=? WHERE scope_key=?",
                             roster.toString(), remaining.size(), task.key());
+                    if (!task.key().startsWith("team:")) {
+                        sync.roster(Long.parseLong(task.key().split("-b")[1]),event.path("name").asText(),roster,
+                                LocalDate.parse(plan.path("today").asText()));
+                    }
                     haveRoster = true;
                 } else if (event.has("member") && haveRoster) {
                     JsonNode member = event.get("member");
                     if (!remaining.remove(member.path("id").asText())) throw new IOException("unexpected member");
                     if (!save(task, member)) incomplete++;
+                    sync.seed(team,member,task.period().through());
                     db.update("UPDATE acgo_history_job SET processed=processed+1,incomplete=? WHERE scope_key=?",
                             incomplete, task.key());
                 } else if (event.path("done").asBoolean() && haveRoster && remaining.isEmpty()) {
+                    sync.finish(logId,"SUCCESS",null,event.path("stats"),0);
                     finish(task, incomplete == 0 ? "SUCCESS" : "PARTIAL",
                             incomplete == 0 ? null : "部分来源未读到，已保留原有完整记录，可单独重抓");
                     return;

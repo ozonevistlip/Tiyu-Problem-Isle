@@ -5,12 +5,12 @@
         <h2>{{ classId ? '班级通过记录' : teamName + ' · 通过记录' }}</h2>
         <p v-if="data">截至抓取时 · 个人练习与团队作业仅统计已通过的提交，按提交编号合并去重</p>
       </div>
-      <div class="actions">
+      <div v-if="!readOnly" class="actions">
         <el-button :disabled="locked" @click="start('roster')">刷新成员名单</el-button>
         <el-button type="primary" :disabled="locked" @click="start('all')">抓取{{ classId ? '全班' : '全团队' }}全部历史</el-button>
       </div>
     </div>
-    <el-alert v-if="classId && !enabled" type="info" :closable="false" title="请先开启上方的班级抓取开关。已保存的通过记录仍可查看。" />
+    <el-alert v-if="!readOnly && classId && !enabled" type="info" :closable="false" title="请先开启上方的班级抓取开关。已保存的通过记录仍可查看。" />
     <div v-if="job" class="job">
       <div class="bar">
         <strong>{{ targetLabel }} · {{ states[job.state] || job.state }}</strong>
@@ -46,7 +46,7 @@
       </el-table-column>
       <el-table-column label="操作" width="208" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" :disabled="locked" @click="start(row.id)">抓取全部</el-button>
+          <el-button v-if="!readOnly" link type="primary" :disabled="locked" @click="start(row.id)">抓取全部</el-button>
           <el-button link :disabled="!row.result" @click="details(row)">题目与知识点</el-button>
         </template>
       </el-table-column>
@@ -77,7 +77,7 @@ interface Job {
   processed: number; incomplete: number; message?: string
 }
 interface Overview { period: Period; members: Member[]; job?: Job }
-const props = defineProps<{ classId?: number; enabled?: boolean; teamId?: string; teamName?: string }>()
+const props = defineProps<{ classId?: number; readOnly?: boolean; enabled?: boolean; teamId?: string; teamName?: string }>()
 const path = props.classId ? '/teacher/classes/' + props.classId + '/practice/history' : '/super-admin/acgo/' + props.teamId + '/history'
 const states: Record<string, string> = { QUEUED: '排队中', RUNNING: '抓取中', SUCCESS: '已完成', PARTIAL: '部分完成', FAILED: '抓取失败' }
 const data = ref<Overview>()

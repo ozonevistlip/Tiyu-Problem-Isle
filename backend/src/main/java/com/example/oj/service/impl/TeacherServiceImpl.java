@@ -53,6 +53,7 @@ public class TeacherServiceImpl implements TeacherService {
 
     @Override
     public List<ClassVO> listClasses() {
+        if ("SUPER_ADMIN".equals(UserContext.role())) return classGroupMapper.listForAdmin();
         UserContext.requireTeacher();
         return classGroupMapper.selectList(new LambdaQueryWrapper<ClassGroup>()
                         .eq(ClassGroup::getTeacherId, UserContext.userId())
@@ -107,7 +108,11 @@ public class TeacherServiceImpl implements TeacherService {
 
     @Override
     public List<UserVO> listStudents(Long classId) {
-        requireOwnClass(classId);
+        if ("SUPER_ADMIN".equals(UserContext.role())) {
+            if (classGroupMapper.selectById(classId) == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+        } else {
+            requireOwnClass(classId);
+        }
         List<Long> studentIds = classMemberMapper.selectList(new LambdaQueryWrapper<ClassMember>()
                         .eq(ClassMember::getClassId, classId))
                 .stream().map(ClassMember::getStudentId).toList();

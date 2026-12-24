@@ -1,4 +1,4 @@
-import { setTimeout as delay } from 'node:timers/promises'
+import { pace, hit, checkStop } from './incremental.mjs'
 
 const origin = 'https://www.acgo.cn'
 function id(value) {
@@ -7,7 +7,7 @@ function id(value) {
 }
 
 async function load(page, url, paths, index = 1) {
-  await delay(400)
+  await pace(page)
   const waits = paths.map(path => page.waitForResponse(r =>
     r.request().method() !== 'OPTIONS' && new URL(r.url()).pathname.endsWith(path)))
   const results = await Promise.all([...waits, index === 1
@@ -39,27 +39,74 @@ async function paged(page, url, path, extra, key) {
   }
 }
 
-export async function homework(page, team, members) {
+// ACGO stops updating the ranking after the statistics deadline. Keep its final
+// snapshot only after a successful post-deadline read. A repair always bypasses it.
+function version(item) {
+  return JSON.stringify([item.endTime, item.updatedAt, item.title, item.questionNum, item.groupName,
+    item.groups?.map(g => [g.groupId, g.groupName])])
+}
+
+export function stableAssignment(item, previous, day) {
+  if (!previous || !day || item.allowLateSubmit || item.canSubmit || previous.version !== version(item)) return false
+  const end = Number(item.endTime)
+  const cutoff = Date.parse(day + 'T00:00:00+08:00') / 1000
+  const checked = Date.parse(previous.checked + 'T00:00:00+08:00') / 1000
+  return end > 1e9 && end < cutoff && end < checked
+}
+
+export async function homework(page, team, members, plan = {}) {
   const base = '/team/' + team + '/homework'
   const api = '/api' + base
-  const { rows } = await paged(page, base, api + '/list', null, r => r.homeworkId)
+  const memo = plan.homework ?? {}
   const tasks = new Map(members.map(m => [m.id, []]))
+  const today = plan.today
+  const sameRun = today && memo.date === today && !plan.repair
+  let rows
+  if (sameRun && memo.list) {
+    rows = new Map(memo.list)
+    hit(page)
+  } else {
+    rows = (await paged(page, base, api + '/list', null, r => r.homeworkId)).rows
+  }
+  const next = { date: today, list: [], rankings: {} }
   for (const [hw, assignment] of rows) {
-    const { rows: ranking, questions } = await paged(page,
-      '/homework/' + hw + '?teamCode=' + team + '&tab=ranking', api + '/ranking/' + hw,
-      api + '/listQuestion', r => r.userInfo.userId)
-    if (!Array.isArray(questions) || questions.length !== Number(assignment.questionNum)) throw Error('缺少作业题目')
-    const titles = new Map(questions.map(q => [id(q.questionId), q]))
-    for (const [user, row] of ranking) {
-      if (!tasks.has(user)) continue
-      for (const a of row.homeworkAnswerList) {
-        if (!a.recordId) continue
-        const question = titles.get(id(a.questionId))
+    const { title, questionNum, endTime, allowLateSubmit, canSubmit, updatedAt, groupName, groups } = assignment
+    next.list.push([hw, { title, questionNum, endTime, allowLateSubmit, canSubmit, updatedAt, groupName, groups }])
+    let saved = memo.rankings?.[hw]
+    const confirmedClosed = today && stableAssignment(assignment, saved, today)
+    if (!plan.repair && saved && ((sameRun && saved.checked === today) ||
+        confirmedClosed)) {
+      hit(page)
+    } else {
+      const { rows: ranking, questions } = await paged(page,
+        '/homework/' + hw + '?teamCode=' + team + '&tab=ranking', api + '/ranking/' + hw,
+        api + '/listQuestion', r => r.userInfo.userId)
+      if (!Array.isArray(questions) || questions.length !== Number(questionNum)) throw Error('缺少作业题目')
+      const titles = questions.map(q => ({ questionId: id(q.questionId), title: q.title,
+        questionCode: q.questionCode, knowledge: q.knowledge }))
+      saved = { checked: today, version: version(assignment), questions: titles, answers: {} }
+      for (const [user, row] of ranking) {
+        saved.answers[user] = row.homeworkAnswerList.filter(a => a.recordId).map(a =>
+          [id(a.questionId), id(a.recordId), a.submitCount ?? null, a.lastSubmitTime ?? null])
+      }
+    }
+    next.rankings[hw] = saved
+    const titles = new Map(saved.questions.map(q => [q.questionId, q]))
+    for (const user of tasks.keys()) {
+      for (const [qid, recordId, count, last] of saved.answers[user] ?? []) {
+        const question = titles.get(qid)
         if (!question) throw Error('作业题目编号不匹配')
-        tasks.get(user).push({ hw, homeworkTitle: assignment.title?.trim(), question, recordId: id(a.recordId) })
+        const old = memo.rankings?.[hw]?.answers[user]?.find(a => a[0] === qid)
+        const unchanged = old && old[1] === recordId && count != null && old[2] === count && last && old[3] === last
+        tasks.get(user).push({ hw, homeworkTitle: title?.trim(), question, recordId,
+          stable: !plan.repair && (confirmedClosed || (unchanged && Number(last) > 1e9 &&
+            Number(last) < Date.parse(memo.rankings[hw].checked + 'T00:00:00+08:00') / 1000)),
+          previousCheck: memo.rankings?.[hw]?.checked })
       }
     }
   }
+  checkStop(page)
+  plan.homework = next
   return tasks
 }
 

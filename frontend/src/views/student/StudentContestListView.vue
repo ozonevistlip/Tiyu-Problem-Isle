@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <PageHeader title="我的比赛" subtitle="只显示你所在班级已发布的比赛" />
+    <PageHeader title="我的比赛" subtitle="查看可参加的比赛和比赛时间" />
     <el-table v-loading="loading" :data="contests" class="panel">
       <el-table-column prop="title" label="比赛标题" min-width="180" />
       <el-table-column label="时间" width="310"><template #default="{ row }">{{ formatDateTime(row.startTime) }} - {{ formatDateTime(row.endTime) }}</template></el-table-column>

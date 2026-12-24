@@ -23,7 +23,8 @@ public class AcgoHistoryController {
             UserContext.requireSuperAdmin();
             return history.adminScope(teamId);
         }
-        String suffix = practice.ownClassSuffix(classId);
+        if (start) UserContext.requireTeacher();
+        String suffix = practice.readableClassSuffix(classId);
         if (suffix == null || start && !practice.report(classId, null).enabled()) {
             throw new BusinessException(ErrorCode.PARAM_ERROR, "请绑定团队分组并开启抓取");
         }

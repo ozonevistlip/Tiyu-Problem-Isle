@@ -71,6 +71,9 @@ export interface LoginResponse {
 }
 
 export interface ClassInfo {
+  teacherName?: string
+  teacherUsername?: string
+  studentCount?: number
   id: number
   teacherId: number
   classTypeId?: number

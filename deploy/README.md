@@ -54,6 +54,7 @@ Install Node.js 20+ at `/usr/bin/node`, npm, and Google Chrome on Ubuntu. Copy t
 ```bash
 cd /opt/cppkid
 mysql -u cppkid -p cppkid_oj < backend/sql/acgo_migration.sql
+mysql --default-character-set=utf8mb4 -u cppkid -p cppkid_oj < backend/sql/acgo_incremental_migration.sql
 id cppkid-acgo >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/cppkid-acgo --shell /usr/sbin/nologin cppkid-acgo
 install -d -o cppkid-acgo -g cppkid-acgo -m 0700 /var/lib/cppkid-acgo
 npm ci --ignore-scripts --prefix scripts/acgo
@@ -80,6 +81,26 @@ node collect.mjs --check
 ```
 
 Check for `ready` before requesting a manual capture in the class page. The worker health endpoint only checks the process. ACGO may expire or restrict sessions. Do not copy credentials or personal browser profiles between machines. Use one worker and one backend per database. Logs are available via `journalctl -u cppkid -u cppkid-acgo`.
+
+### Incremental collection upgrade
+
+Stop the backend and worker when idle and back up MySQL 8. For an existing installation with team bindings, run the following in order from the project root before restarting. New installations using the full updated schema already have these tables.
+
+```bash
+mysql --default-character-set=utf8mb4 -u cppkid -p cppkid_oj < backend/sql/acgo_papers_migration.sql
+mysql --default-character-set=utf8mb4 -u cppkid -p cppkid_oj < backend/sql/acgo_incremental_migration.sql
+```
+
+The second script reads the existing accepted-submission archive and exam snapshots. It copies records with their original IDs, splits team-private homework from personal records, and seeds completion dates only for known sources. The old tables remain available for reports. Missing coverage, including a student absent from legacy exam results, requires a first scan. Install the Java, Vue and entire worker directory together. The new worker returns deltas, so mixed versions are unsupported. Roll back with the matching backup and previous application components.
+
+Use one backend and worker per database. Verify both the approved group and the search page at https://www.acgo.cn/practice/search in the dedicated account. Test one small class before enabling additional classes. Verify one known submission and one paper, then confirm a second incremental run does not request already completed sources. 查看 opens the original ACGO paper and may require the viewer to sign in separately.
+
+- At 00:00 Asia/Shanghai, collect accepted exercises and team homework. At 02:00, collect only GESP and CSP-J/S. The paper switch follows practice tracking until explicitly changed. Queue times are start targets. Tasks share one Chrome profile.
+- The first run reads history up to the end of yesterday. Later runs read from each source's last completed day through yesterday. Daily reports are automatically scheduled for up to seven missed dates. Older missing daily reports can be requested by date. The history cursor can catch up longer gaps. No weekly full scan runs.
+- A day with no submissions advances that source's cursor. A failed source keeps its previous cursor. Automatic retries wait 15 and 60 minutes. For grade corrections or late work, use the selected date and optionally one student. A deliberate full-history action remains available. If a ranking has passed its statistics cutoff, its post-cutoff snapshot can be reused while the assignment metadata is unchanged. Date repair bypasses that cache.
+- A daily roster belongs to the immutable class binding. Personal and exam cursors are shared by ACGO ID, homework by team and ID. After a membership change, refresh the roster to remove departed members immediately. Rebinding creates a different namespace.
+- In 超级管理员 → ACGO 采集监控, review requests, cache reuse, class timestamps, recent jobs and the queue. Request counts cover browser requests to ACGO per instrumented task. Writes count processed source rows, including corrections. A batch spanning several groups uses its first binding for the log entry. Browser request counts are distinct from logical page queries. Only the latter have a minimum configured interval.
+- Default pacing is 2.5 seconds per query, 4 seconds between students, and 45 seconds of rest per 20 students in a task. Changes apply to the next task. Pause lets the current task finish. Renew an expired login manually before resuming. HTTP 429 imposes at least an hour of cooldown and honors longer Retry-After intervals.
 
 ## Backend
 

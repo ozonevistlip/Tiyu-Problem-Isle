@@ -1,26 +1,26 @@
 <template>
   <section v-loading="loading" class="panel practice">
-    <div class="bar">
+    <div v-if="!readOnly" class="bar">
       <div>
         <h3>是否抓取该班级刷题情况</h3>
-        <p>首次开启自动抓取全班历史。每天北京时间 00:00 同步通过记录，并汇总前一天的个人练习与团队作业。</p>
+        <p>首次开启补齐历史，之后每天北京时间 00:00 只同步昨日提交和缺失记录。</p>
       </div>
       <el-switch size="large" active-text="已开启" inactive-text="已关闭" inline-prompt
         aria-label="是否抓取该班级刷题情况" :model-value="report?.enabled ?? false"
         :disabled="!report?.suffix || busy" @change="toggle" />
     </div>
-    <AcgoBinding :class-id="classId" @bound="teamId = $event" @saved="period = 'week'; load()" />
+    <AcgoBinding v-if="!readOnly" :class-id="classId" @bound="teamId = $event" @saved="period = 'week'; load()" />
     <template v-if="report">
       <el-alert v-if="!report.suffix" :closable="false" type="info" show-icon
-        title="请在班级管理的「ACGO 团队」中绑定团队，再选择分组。班级尾号仅用于推荐。" />
+        :title="readOnly ? '本班尚未关联已授权的 ACGO 分组' : '请在班级管理的「ACGO 团队」中绑定团队，再选择分组。班级尾号仅用于推荐。'" />
       <template v-else>
         <el-radio-group v-model="period" aria-label="统计周期">
           <el-radio-button value="week" label="week">本期做题情况</el-radio-button>
           <el-radio-button value="day" label="day">按日查看</el-radio-button>
           <el-radio-button value="year" label="year">全部历史</el-radio-button>
         </el-radio-group>
-        <AcgoHistory :team-id="teamId" v-if="period === 'year'" :class-id="classId" :enabled="report.enabled" />
-        <AcgoWeek :team-id="teamId" v-else-if="period === 'week'" :key="report.suffix" :class-id="classId" />
+        <AcgoHistory :read-only="readOnly" :team-id="teamId" v-if="period === 'year'" :class-id="classId" :enabled="report.enabled" />
+        <AcgoWeek :read-only="readOnly" :team-id="teamId" v-else-if="period === 'week'" :key="report.suffix" :class-id="classId" />
         <template v-else>
         <div class="bar">
           <div>
@@ -30,7 +30,10 @@
           <div class="filters">
             <el-date-picker type="date" :model-value="report.day" value-format="YYYY-MM-DD"
               :clearable="false" :disabled-date="disableDate" :disabled="busy" @change="load" />
-            <el-button type="primary" :disabled="busy || !report.enabled" :loading="!!report.runningDay" @click="refresh">
+            <el-select v-if="!readOnly && members.length" v-model="repairId" clearable filterable placeholder="全班学生" style="width: 198px">
+              <el-option v-for="m in members" :key="m.id" :value="m.id" :label="(m.remark || m.nickname || '学生') + ' · ' + m.id" />
+            </el-select>
+            <el-button v-if="!readOnly" type="primary" :disabled="busy || !report.enabled" :loading="!!report.runningDay" @click="refresh">
               {{ report.runningDay ? runLabel : '抓取所选日期' }}
             </el-button>
           </div>
@@ -96,7 +99,7 @@
             <el-table-column label="通过题数" min-width="100"><template #default="{ row }">{{ row.personal == null && row.team == null ? '—' : row.solved }}</template></el-table-column>
           </el-table>
         </template>
-        <el-empty v-else :description="report.runningDay ? '任务进行中，完成后自动刷新' : report.enabled ? '当天还没有记录，可手动抓取' : '开启后可手动抓取或等待每日更新'" />
+        <el-empty v-else :description="report.runningDay ? '任务进行中，完成后自动刷新' : readOnly ? '当天暂无练习记录' : report.enabled ? '当天还没有记录，可手动抓取' : '开启后可手动抓取或等待每日更新'" />
         </template>
       </template>
     </template>
@@ -125,8 +128,9 @@ interface Report {
   snapshot?: { groupName: string; members: Member[]; capturedAt: string }
 }
 
-const props = defineProps<{ classId: number }>()
+const props = defineProps<{ classId: number; readOnly?: boolean }>()
 const teamId = ref<string>()
+const repairId = ref<string>()
 const period = ref('week')
 const path = '/teacher/classes/' + props.classId + '/practice'
 const report = ref<Report>()
@@ -154,6 +158,7 @@ async function load(day?: string, silent = false) {
   try {
     const data = await request.get<Report>(path, { params: { day } })
     if (id !== version) return
+    if (report.value?.day !== data.day) repairId.value = undefined
     report.value = data
     if (data.runningDay || data.run?.state === 'RETRY') {
       timer = window.setTimeout(() => load(data.day, true), data.runningDay ? 4000 : 30000)
@@ -182,12 +187,12 @@ async function update(action: () => Promise<void>) {
 function toggle(value: boolean | string | number) {
   return update(async () => {
     await request.put<void>(path, { enabled: Boolean(value) })
-    if (value) period.value = 'year'
+    if (value) period.value = 'day'
   })
 }
 
 function refresh() {
-  return update(() => request.post<void>(path + '/refresh', null, { params: { day: report.value?.day } }))
+  return update(() => request.post<void>(path + '/refresh', null, { params: { day: report.value?.day, member: repairId.value || undefined } }))
 }
 
 onMounted(() => load())

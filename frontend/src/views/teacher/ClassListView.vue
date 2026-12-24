@@ -1,29 +1,45 @@
 <template>
   <div class="page">
-    <PageHeader title="班级管理" subtitle="管理班级、学生名单和 ACGO 团队">
-      <template v-if="!teamsOpen" #actions><el-button type="primary" @click="openCreate">新建班级</el-button></template>
+    <PageHeader title="班级管理" :subtitle="readOnly ? '查看全平台班级、学生名单与学习情况' : '管理班级、学生名单和 ACGO 团队'">
+      <template v-if="!readOnly && tab === 'classes'" #actions><el-button type="primary" @click="openCreate">新建班级</el-button></template>
     </PageHeader>
-    <el-tabs :model-value="teamsOpen ? 'acgo' : 'classes'" @update:model-value="switchTab">
+    <div v-if="readOnly" class="filters panel">
+      <el-select v-model="teacher" clearable filterable placeholder="全部教师" style="width:240px">
+        <el-option v-for="[id, name] in teachers" :key="id" :value="id" :label="name" />
+      </el-select>
+      <el-select v-model="group" clearable filterable placeholder="全部班级" style="width:240px">
+        <el-option v-for="item in teacherClasses" :key="item.id" :value="item.id" :label="item.className + ' · ID ' + item.id" />
+      </el-select>
+      <el-button @click="teacher = group = undefined">重置</el-button>
+      <span>共 {{ filtered.length }} 个班级</span>
+    </div>
+    <el-tabs v-else :model-value="tab" @update:model-value="switchTab">
       <el-tab-pane label="班级列表" name="classes" />
+      <el-tab-pane label="学生账号管理" name="accounts" />
       <el-tab-pane label="ACGO 团队" name="acgo" />
     </el-tabs>
-    <AcgoTeams v-if="teamsOpen" />
-    <el-table v-else v-loading="loading" :data="classes" class="panel">
+    <StudentAccountsView v-if="tab === 'accounts'" />
+    <AcgoTeams v-else-if="tab === 'acgo'" />
+    <el-table v-else v-loading="loading" :data="filtered" empty-text="暂无匹配班级" class="panel">
       <el-table-column prop="className" label="班级名称">
-        <template #default="{ row }"><el-link type="primary" @click="$router.push('/teacher/classes/' + row.id)">{{ row.className }}</el-link></template>
+        <template #default="{ row }"><el-link type="primary" @click="openClass(row.id)">{{ row.className }}</el-link></template>
       </el-table-column>
+      <el-table-column v-if="readOnly" label="教师" min-width="160"><template #default="{ row }">{{ teachers.get(row.teacherId) }}</template></el-table-column>
+      <el-table-column v-if="readOnly" prop="studentCount" label="学生人数" width="100" />
       <el-table-column prop="classTypeName" label="班级类型" />
       <el-table-column prop="description" label="说明" />
       <el-table-column label="创建时间" width="180">
         <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="100"><template #default><el-tag type="success">正常</el-tag></template></el-table-column>
-      <el-table-column label="操作" width="340">
+      <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '正常' : '停用' }}</el-tag></template></el-table-column>
+      <el-table-column label="操作" :width="readOnly ? 90 : 340">
         <template #default="{ row }">
-          <el-button text type="primary" @click="$router.push(`/teacher/classes/${row.id}`)">详情</el-button>
+          <el-button text type="primary" @click="openClass(row.id)">详情</el-button>
+          <template v-if="!readOnly">
           <el-button text type="primary" @click="bindingClass = row">关联分组</el-button>
           <el-button text @click="openEdit(row)">编辑</el-button>
           <el-button text type="danger" @click="remove(row.id)">删除</el-button>
+          </template>
         </template>
       </el-table-column>
     </el-table>
@@ -46,6 +62,7 @@
 </template>
 
 <script setup lang="ts">
+import StudentAccountsView from './StudentAccountsView.vue'
 import AcgoBinding from './AcgoBinding.vue'
 import AcgoTeams from '@/views/common/AcgoTeams.vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -60,12 +77,23 @@ import type { ClassType } from '@/api/learning'
 
 const route = useRoute()
 const router = useRouter()
-const teamsOpen = computed(() => route.query.tab === 'acgo')
+const props = defineProps<{ readOnly?: boolean }>()
+const tab = computed(() => props.readOnly ? 'classes' : route.query.tab || 'classes')
+const teacher = ref<number>()
+const group = ref<number>()
+const teachers = computed(() => new Map(classes.value.map(c => [c.teacherId,
+  [c.teacherName, c.teacherUsername, 'ID ' + c.teacherId].filter(Boolean).join(' · ')])))
+const teacherClasses = computed(() => classes.value.filter(c => !teacher.value || c.teacherId === teacher.value))
+const filtered = computed(() => teacherClasses.value.filter(c => !group.value || c.id === group.value))
+watch(teacher, () => { group.value = undefined })
+function openClass(id: number) {
+  void router.push((props.readOnly ? '/super-admin/classes/' : '/teacher/classes/') + id)
+}
 function switchTab(name: string | number) {
-  void router.replace({ path: '/teacher/classes', query: name === 'acgo' ? { tab: 'acgo' } : {} })
+  void router.replace({ path: '/teacher/classes', query: name === 'classes' ? {} : { tab: name } })
 }
 const bindingClass = ref<ClassInfo>()
-watch(teamsOpen, () => { bindingClass.value = undefined })
+watch(tab, () => { bindingClass.value = undefined })
 const loading = ref(false)
 const saving = ref(false)
 const visible = ref(false)
@@ -115,5 +143,9 @@ async function remove(id: number) {
   ElMessage.success('已删除')
   await load()
 }
-onMounted(async () => { types.value = await listTypesApi(); await load() })
+onMounted(async () => { if (!props.readOnly) types.value = await listTypesApi(); await load() })
 </script>
+
+<style scoped>
+.filters { display:flex; align-items:center; gap:12px; padding:16px; flex-wrap:wrap; margin-bottom:16px; }
+</style>

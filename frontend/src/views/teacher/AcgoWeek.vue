@@ -2,13 +2,13 @@
   <section class="week">
     <div class="controls">
       <strong>本班统计起点</strong>
-      <el-select :model-value="weekday" :disabled="loading" placeholder="选择星期"
+      <el-select :model-value="weekday" :disabled="loading || readOnly" placeholder="选择星期"
         aria-label="本班统计起点" style="width: 116px" @change="save">
         <el-option v-for="(name, i) in names" :key="name" :value="i + 1" :label="name" />
       </el-select>
       <el-button :loading="loading" @click="load()">刷新统计</el-button>
     </div>
-    <p v-if="weekday">仅显示上次{{ names[weekday - 1] }}零点至最近抓取时的通过记录。修改起点会自动保存到本班。</p>
+    <p v-if="weekday">仅显示上次{{ names[weekday - 1] }}零点至最近抓取时的通过记录。<span v-if="!readOnly">修改起点会自动保存到本班。</span></p>
     <div v-loading="loading" class="results">
       <template v-if="data?.end">
         <div class="summary">
@@ -73,7 +73,7 @@ interface Member {
 }
 interface Weekly { start: string | null; end: string | null; members: Member[] }
 const selected = ref<Member>()
-const props = defineProps<{ classId: number; teamId?: string }>()
+const props = defineProps<{ classId: number; readOnly?: boolean; teamId?: string }>()
 const names = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const path = '/teacher/classes/' + props.classId + '/practice'
 const weekday = ref(0)

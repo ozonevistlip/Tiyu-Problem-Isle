@@ -18,6 +18,24 @@ public class AcgoPracticeController {
 
     public record Toggle(@NotNull Boolean enabled) {}
 
+    @GetMapping(PRACTICE + "/papers")
+    public Result<AcgoPracticeService.PaperReport> papers(@PathVariable long classId) {
+        return Result.success(practice.papers(classId));
+    }
+
+    @PutMapping(PRACTICE + "/papers/schedule")
+    public Result<Void> schedulePapers(@PathVariable long classId, @Valid @RequestBody Toggle body) {
+        practice.togglePapers(classId, body.enabled());
+        return Result.success(null);
+    }
+
+    @PostMapping(PRACTICE + "/papers")
+    public Result<Void> refreshPapers(@PathVariable long classId, @RequestParam(required=false) LocalDate day,
+                                      @RequestParam(required=false) String member) {
+        practice.refreshPapers(classId, day, member);
+        return Result.success(null);
+    }
+
     @GetMapping(PRACTICE)
     public Result<AcgoPracticeService.Report> report(@PathVariable long classId, @RequestParam(required = false) LocalDate day) {
         return Result.success(practice.report(classId, day));
@@ -30,8 +48,9 @@ public class AcgoPracticeController {
     }
 
     @PostMapping(PRACTICE + "/refresh")
-    public Result<Void> refresh(@PathVariable long classId, @RequestParam LocalDate day) {
-        practice.refresh(classId, day);
+    public Result<Void> refresh(@PathVariable long classId, @RequestParam LocalDate day,
+                                @RequestParam(required=false) String member) {
+        practice.refresh(classId, day, member);
         return Result.success(null);
     }
 }

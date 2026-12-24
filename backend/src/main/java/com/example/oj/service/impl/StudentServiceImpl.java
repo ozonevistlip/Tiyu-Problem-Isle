@@ -341,7 +341,6 @@ public class StudentServiceImpl implements StudentService {
         return ContestVO.builder()
                 .id(contest.getId())
                 .teacherId(contest.getTeacherId())
-                .classId(contest.getClassId())
                 .title(contest.getTitle())
                 .description(contest.getDescription())
                 .startTime(contest.getStartTime())

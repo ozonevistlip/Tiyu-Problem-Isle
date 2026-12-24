@@ -17,22 +17,28 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import com.example.oj.entity.ClassGroup;
 
 class AcgoTeamServiceTest {
     @Test
     @EnabledIfEnvironmentVariable(named="ACGO_TEST_MYSQL_USER", matches=".+")
     void grantsAndBatchAreIsolatedByTeamAndBinding() throws Exception {
-        var source = new SingleConnectionDataSource("jdbc:mysql://localhost:3306/cppkid_oj",
+        String port = System.getenv().getOrDefault("ACGO_TEST_MYSQL_PORT", "3306");
+        var source = new SingleConnectionDataSource("jdbc:mysql://localhost:" + port + "/cppkid_oj",
                 System.getenv("ACGO_TEST_MYSQL_USER"), System.getenv("MYSQL_PWD"), true);
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         var db = new JdbcTemplate(source);
         var json = new ObjectMapper();
         var teams = new AcgoTeamService(db,json);
-        var history = new AcgoHistoryService(db,json);
-        var practice = new AcgoPracticeService(mock(ClassGroupMapper.class),db,json,history);
+        var sync = new AcgoSyncService(db,json);
+        var history = new AcgoHistoryService(db,json,sync);
+        var classes = mock(ClassGroupMapper.class);
+        when(classes.selectById(11L)).thenReturn(ClassGroup.builder().teacherId(1L).status(1).build());
+        var practice = new AcgoPracticeService(classes,db,json,history,sync);
         try {
-            for (String table : new String[]{"user","class_group","acgo_team","acgo_teacher_team","acgo_class_binding",
-                    "acgo_week_start","acgo_tracking","acgo_history_job","acgo_pass_member","acgo_snapshot","acgo_run","acgo_question"}) {
+            for (String table : new String[]{"acgo_sync_repair","acgo_sync_record","acgo_sync_progress","acgo_sync_log","acgo_sync_roster","acgo_homework_cache","user","class_group","acgo_team","acgo_teacher_team","acgo_class_binding",
+                    "acgo_paper_snapshot","acgo_paper_schedule","acgo_week_start","acgo_tracking","acgo_history_job","acgo_pass_member","acgo_snapshot","acgo_run","acgo_question"}) {
                 db.execute("CREATE TEMPORARY TABLE tmp_" + table + " LIKE `" + table + "`");
                 db.execute("CREATE TEMPORARY TABLE `" + table + "` LIKE tmp_" + table);
             }
@@ -48,6 +54,10 @@ class AcgoTeamServiceTest {
             teams.setWeekday(11,5);
             teams.setWeekday(11,3);
             assertEquals(3,teams.weekday(11));
+            UserContext.set(admin);
+            assertEquals(3,teams.weekday(11));
+            assertThrows(BusinessException.class, () -> teams.setWeekday(11, 2));
+            UserContext.set(teacher);
             assertEquals(1,teams.weekday(12));
             assertThrows(BusinessException.class,()->teams.setWeekday(13,3));
             assertThrows(BusinessException.class,()->teams.setWeekday(11,8));
@@ -89,9 +99,9 @@ class AcgoTeamServiceTest {
                 var batch = json.createObjectNode();
                 var rows = batch.putArray("batch");
                 for (String id : new String[]{"7","8"}) {
-                    var row = rows.addObject().put("groupId",id).put("name","class").put("through","2026-12-16");
+                    var row = rows.addObject().put("groupId",id).put("name","class").put("through","2026-12-15");
                     row.putArray("members").addObject().put("id",id).put("personal",0).put("team",0);
-                    row.putArray("archive").addObject().put("id",id).put("personal",0).put("team",0).putArray("records");
+                    row.putArray("delta").addObject().put("personalFrom","1970-01-01").put("teamFrom","1970-01-01").put("id",id).put("personal",0).put("team",0).putArray("records");
                 }
                 var data = json.writeValueAsBytes(batch);
                 exchange.sendResponseHeaders(200,data.length);
@@ -104,11 +114,78 @@ class AcgoTeamServiceTest {
             assertEquals(2,db.queryForObject("SELECT COUNT(*) FROM acgo_run WHERE state='SUCCESS'",Integer.class));
             assertEquals("7",db.queryForObject("SELECT members->>'$[0].id' FROM acgo_snapshot WHERE class_id=11",String.class));
             assertEquals("8",db.queryForObject("SELECT members->>'$[0].id' FROM acgo_snapshot WHERE class_id=12",String.class));
+            var paperCalls = new AtomicInteger();
+            var paperPlan = new java.util.concurrent.atomic.AtomicReference<com.fasterxml.jackson.databind.JsonNode>();
+            server.createContext("/papers/88~7", exchange -> {
+                paperPlan.set(json.readTree(exchange.getRequestBody()));
+                var data = json.createObjectNode();
+                if (paperCalls.incrementAndGet() == 1) {
+                    data.put("memberCount", 1).putArray("missing");
+                    data.putArray("roster").addObject().put("id","123");
+                    data.putArray("completed").addObject().put("id","123").put("title","GESP").put("from","1970-01-01");
+                    data.putArray("papers").addObject().put("userId","123").put("matchSourceName","GESP")
+                            .put("attendNo","9007199254740993123").put("submitTime","2020-12-16 12:00:00").put("score",0);
+                } else data.put("error","查询失败");
+                var bytes = json.writeValueAsBytes(data);
+                exchange.sendResponseHeaders(200,bytes.length);
+                try (var out = exchange.getResponseBody()) { out.write(bytes); }
+            });
+            assertNull(practice.papers(11).snapshot());
+            practice.refreshPapers(11, null, "123");
+            ((java.util.concurrent.ExecutorService) ReflectionTestUtils.getField(practice,"queue"))
+                    .submit(() -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals("123", paperPlan.get().path("member").asText());
+            assertEquals(paperPlan.get().path("today"), paperPlan.get().path("day"));
+            assertFalse(paperPlan.get().path("repair").asBoolean());
+            assertNull(practice.papers(11).capturedAt());
+            assertEquals(1, practice.papers(11).snapshot().path("papers").size());
+            paperCalls.set(0);
+            for (int i=0; i<2; i++) {
+                practice.refreshPapers(11);
+                var queue = (java.util.concurrent.ExecutorService) ReflectionTestUtils.getField(practice,"queue");
+                queue.submit(() -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertEquals("9007199254740993123",practice.papers(11).snapshot().at("/papers/0/attendNo").asText());
+            }
+            assertEquals("查询失败",practice.papers(11).error());
+            assertTrue(practice.papers(11).enabled());
+            var queue = (java.util.concurrent.ExecutorService) ReflectionTestUtils.getField(practice,"queue");
+            var scheduledAt = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).atTime(2, 0);
+            db.update("UPDATE acgo_tracking SET enabled=0 WHERE class_id=12");
+            db.update("UPDATE acgo_paper_snapshot SET captured_at=?", scheduledAt.minusDays(1));
+            practice.schedulePapers(scheduledAt.minusSeconds(1));
+            queue.submit(() -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(2, paperCalls.get());
+            practice.togglePapers(11, false);
+            assertFalse(practice.papers(11).enabled());
+            practice.schedulePapers(scheduledAt);
+            queue.submit(() -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(2, paperCalls.get());
+            practice.togglePapers(11, true);
+            paperCalls.set(0);
+            practice.schedulePapers(scheduledAt);
+            queue.submit(() -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(1, paperCalls.get());
+            assertNull(practice.papers(11).error());
+            db.update("UPDATE acgo_paper_snapshot SET captured_at=?", scheduledAt);
+            practice.schedulePapers(scheduledAt.plusHours(1));
+            queue.submit(() -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(1, paperCalls.get());
+            db.update("UPDATE acgo_paper_snapshot SET captured_at=?", scheduledAt.minusDays(1));
+            practice.schedulePapers(scheduledAt.plusHours(2));
+            queue.submit(() -> {}).get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(2, paperCalls.get());
+            UserContext.set(new LoginUser(2L,"teacher","other"));
+            assertThrows(BusinessException.class, () -> practice.papers(11));
+            assertThrows(BusinessException.class, () -> practice.refreshPapers(11));
             UserContext.set(admin);
+            assertEquals(1,practice.papers(11).snapshot().get("memberCount").asInt());
+            assertThrows(BusinessException.class, () -> practice.refreshPapers(11));
+            assertThrows(BusinessException.class, () -> practice.togglePapers(11,false));
             teams.disconnect(1,"88",true);
             assertThrows(BusinessException.class,()->history.adminScope("88"));
             UserContext.set(teacher);
             assertNull(teams.binding(11).teamId());
+            assertFalse(practice.papers(11).bound());
             assertEquals(0,db.queryForObject("SELECT SUM(enabled) FROM acgo_tracking",Integer.class));
         } finally {
             UserContext.clear();

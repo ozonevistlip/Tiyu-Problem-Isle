@@ -6,7 +6,6 @@ export const tierNames: Record<Tier, string> = { BASIC: '基础', GROWTH: '成�
 export interface ClassType { id: number; name: string; description?: string; status: number }
 export interface Lesson { id: number; classTypeId: number; title: string; lessonOrder: number; status: number }
 export interface Material { id: number; lessonId?: number; tier?: Tier; kind: 'VIDEO' | 'HOMEWORK'; title: string; content?: string }
-export interface MyClass { classId: number; className: string; classTypeName: string }
 export interface MyLesson { id: number; title: string; lessonOrder: number; tier: Tier | null; materials: Material[] }
 
 export const listTypesApi = () => request.get<ClassType[], ClassType[]>('/learning/types')
@@ -21,8 +20,7 @@ export const listMaterialsApi = (lessonId: number) => request.get<Material[], Ma
 export const createHomeworkApi = (lessonId: number, data: { title: string; tier: Tier; content: string }) => request.post<Material, Material>(`/learning/lessons/${lessonId}/homework`, data)
 export const uploadVideoApi = (lessonId: number, data: FormData) => request.post<Material, Material>(`/learning/lessons/${lessonId}/videos`, data, { timeout: 600000 })
 export const deleteMaterialApi = (id: number) => request.delete<void, void>(`/learning/materials/${id}`)
-export const myClassesApi = () => request.get<MyClass[], MyClass[]>('/learning/my-classes')
-export const myLessonsApi = (classId: number) => request.get<MyLesson[], MyLesson[]>(`/learning/my-classes/${classId}/lessons`)
+export const myLessonsApi = () => request.get<MyLesson[], MyLesson[]>('/learning/my-lessons')
 
 export async function videoStreamUrl(id: number): Promise<string> {
   const result = await request.get<{ ticket: string }, { ticket: string }>(`/learning/videos/${id}/ticket`)
